@@ -12,8 +12,6 @@
     <link rel="stylesheet" href="liquidity.css?v=20261121d">
     <link rel="stylesheet" href="/site-nav.css?v=20261122e">
     <link rel="stylesheet" href="/site-finish.css">
-    <script>document.documentElement.classList.add("is-gated");</script>
-    <link rel="stylesheet" href="/gate.css?v=20261130d">
 </head>
 <body class="tool-page chart-page">
     <div class="matrix-bg" aria-hidden="true"><canvas id="matrix"></canvas></div>
@@ -27,11 +25,6 @@
             <li><a href="/p/decodex/">DecodeX</a></li>
         </ul>
     </nav>
-    <div id="gate" class="gate">
-        <h2>Register to open the book</h2>
-        <p>Sign up before we start charging.</p>
-        <a class="seat" href="/p/register/?next=/p/liquidity/">Register free</a>
-    </div>
     <header>
         <span class="name">liquidity</span>
     </header>
@@ -72,9 +65,9 @@
             <p id="book-hover" class="book-hover">Hover the book. Brighter bands are more coin resting. Dots are trades.</p>
         </section>
     </main>
-    <script type="text/plain" data-gate src="/p/btc-desk/desk.js?v=20261121c"></script>
-    <script type="text/plain" data-gate src="book.js?v=20261127a"></script>
-    <script type="text/plain" data-gate src="signal.js?v=20261121c"></script>
+    <script src="/p/btc-desk/desk.js?v=20261121c"></script>
+    <script src="book.js?v=20261127a"></script>
+    <script src="signal.js?v=20261121c"></script>
     <nav class="site-foot" aria-label="Group">
         <ul>
             <li><a href="/p/register/">Register</a></li>
@@ -84,6 +77,5 @@
         </ul>
     </nav>
     <script src="/site-matrix.js"></script>
-    <script src="/gate.js?v=20261130d"></script>
 </body>
 </html>

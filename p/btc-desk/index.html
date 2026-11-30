@@ -12,8 +12,6 @@
     <link rel="stylesheet" href="desk.css?v=20261122a">
     <link rel="stylesheet" href="/site-nav.css?v=20261122e">
     <link rel="stylesheet" href="/site-finish.css">
-    <script>document.documentElement.classList.add("is-gated");</script>
-    <link rel="stylesheet" href="/gate.css?v=20261130d">
 </head>
 <body class="tool-page chart-page">
     <div class="matrix-bg" aria-hidden="true"><canvas id="matrix"></canvas></div>
@@ -27,11 +25,6 @@
             <li><a href="/p/decodex/">DecodeX</a></li>
         </ul>
     </nav>
-    <div id="gate" class="gate">
-        <h2>Register to open the desk</h2>
-        <p>Sign up before we start charging.</p>
-        <a class="seat" href="/p/register/?next=/p/btc-desk/">Register free</a>
-    </div>
     <header>
         <span class="name">btc desk</span>
         <span id="status" data-state="load">connecting</span>
@@ -45,8 +38,8 @@
     <main>
         <div id="chart"></div>
     </main>
-    <script type="text/plain" data-gate src="lightweight-charts.js"></script>
-    <script type="text/plain" data-gate src="desk.js?v=20261127b"></script>
+    <script src="lightweight-charts.js"></script>
+    <script src="desk.js?v=20261127b"></script>
     <nav class="site-foot" aria-label="Group">
         <ul>
             <li><a href="/p/register/">Register</a></li>
@@ -56,6 +49,5 @@
         </ul>
     </nav>
     <script src="/site-matrix.js"></script>
-    <script src="/gate.js?v=20261130d"></script>
 </body>
 </html>
