@@ -11,7 +11,7 @@
     <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&family=Space+Grotesk:wght@400;500;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="/site-nav.css?v=20261122e">
     <link rel="stylesheet" href="/site-finish.css">
-    <link rel="stylesheet" href="/home.css?v=20261130a">
+    <link rel="stylesheet" href="/home.css?v=20261130b">
 </head>
 <body class="tool-page cover-page">
     <div class="matrix-bg" aria-hidden="true"><canvas id="matrix"></canvas></div>
@@ -31,7 +31,6 @@
             <h1>A faceless room.<br><span class="accent-text">The name is the door.</span></h1>
             <p class="hero-description">The desk posts the call, the book shows the size, and the sheets keep the record.</p>
             <p class="hero-description">Day, swing, and hold come from the public tape. The next move can ignore it.</p>
-            <a class="register-link" href="#register">Register free</a>
         </div>
         <nav class="doors" aria-label="Doors">
             <a href="/p/btc-desk/"><strong>BTC desk</strong><span>The call</span></a>
@@ -41,43 +40,14 @@
             <a href="/p/decodex/"><strong>DecodeX</strong><span>The chatroom</span></a>
         </nav>
     </header>
-    <section class="register" id="register" aria-labelledby="register-title">
-        <p class="hero-tag">Free</p>
-        <h2 id="register-title">Register to use the room</h2>
-        <p class="register-note">Email and a password open a free account. It is written to our database. Setup is where you opt in. This form does not send a message or place a call.</p>
-        <form id="register-form">
-            <label>Email
-                <input type="email" name="email" required autocomplete="email" maxlength="254">
-            </label>
-            <label>Password
-                <input type="password" name="password" required minlength="10" maxlength="200" autocomplete="new-password">
-            </label>
-            <label>Confirm password
-                <input type="password" name="confirm" required minlength="10" maxlength="200" autocomplete="new-password">
-            </label>
-            <fieldset>
-                <legend>Setup</legend>
-                <p>Opt in to test messages, short calls, and long calls. A box left empty stays off.</p>
-                <label class="check"><input type="checkbox" name="test_message"> Test messages</label>
-                <label class="check"><input type="checkbox" name="short_call"> Short calls</label>
-                <label class="check"><input type="checkbox" name="long_call"> Long calls</label>
-            </fieldset>
-            <label>Phone
-                <input type="tel" name="phone" autocomplete="tel" inputmode="tel" placeholder="+14805550100">
-            </label>
-            <p class="register-hint">The phone is stored only if you check a box.</p>
-            <button type="submit">Register</button>
-            <p id="register-status" role="status"></p>
-        </form>
-    </section>
     <nav class="site-foot" aria-label="Group">
         <ul>
+            <li><a href="/p/register/">Register</a></li>
             <li><a href="/p/access/">Join</a></li>
             <li><a href="/p/contact/">Contact</a></li>
             <li><a href="/p/about/">About</a></li>
         </ul>
     </nav>
     <script src="/site-matrix.js"></script>
-    <script src="/register.js?v=20261130a"></script>
 </body>
 </html>

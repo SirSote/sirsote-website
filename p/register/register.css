@@ -1,0 +1,74 @@
+main.room form {
+    display: grid;
+    gap: 0.85rem;
+    max-width: 28rem;
+    text-align: left;
+}
+
+main.room label {
+    display: grid;
+    gap: 0.35rem;
+    color: #888888;
+    font-size: 0.85rem;
+}
+
+main.room input[type="email"],
+main.room input[type="password"],
+main.room input[type="tel"] {
+    background: #1a1a1a;
+    border: 1px solid #2a2a2a;
+    color: #ffffff;
+    font: inherit;
+    padding: 0.7rem 0.75rem;
+}
+
+main.room input:focus {
+    outline: 1px solid #00ff88;
+    border-color: #00ff88;
+}
+
+main.room fieldset {
+    border: 1px solid #2a2a2a;
+    margin: 0;
+    padding: 0.85rem 0.9rem 0.4rem;
+}
+
+main.room legend {
+    font-family: "JetBrains Mono", monospace;
+    color: #00ff88;
+    padding: 0 0.35rem;
+}
+
+main.room fieldset p,
+main.room .hint {
+    color: #888888;
+    margin: 0 0 0.85rem;
+}
+
+main.room .check {
+    display: flex;
+    align-items: center;
+    gap: 0.55rem;
+    margin-bottom: 0.55rem;
+    color: #ffffff;
+}
+
+main.room button {
+    justify-self: start;
+    background: transparent;
+    color: #00ff88;
+    border: 1px solid #00ff88;
+    font-family: "JetBrains Mono", monospace;
+    padding: 0.75rem 1.1rem;
+    cursor: pointer;
+}
+
+main.room button:disabled { opacity: 0.5; cursor: wait; }
+
+#register-status {
+    min-height: 1.4rem;
+    margin: 0;
+    color: #ffffff;
+}
+
+#register-status.is-error { color: #ff8d8d; }
