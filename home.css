@@ -120,6 +120,106 @@ body.cover-page {
     font-size: 0.9rem;
 }
 
+.register-link {
+    display: inline-block;
+    margin-top: 0.35rem;
+    font-family: "JetBrains Mono", monospace;
+    color: var(--accent);
+    text-decoration: none;
+    letter-spacing: 0.04em;
+}
+
+.register-link:hover { text-decoration: underline; }
+
+.register {
+    width: min(900px, calc(100% - 4rem));
+    margin: 0 auto;
+    padding: 0 0 6rem;
+    position: relative;
+    z-index: 1;
+}
+
+.register h2 {
+    font-size: clamp(1.8rem, 4vw, 2.4rem);
+    margin: 0 0 0.6rem;
+}
+
+.register-note,
+.register-hint,
+.register fieldset p {
+    color: var(--muted);
+    max-width: 36rem;
+    margin: 0 0 1rem;
+}
+
+.register form {
+    display: grid;
+    gap: 0.85rem;
+    max-width: 28rem;
+}
+
+.register label {
+    display: grid;
+    gap: 0.35rem;
+    color: var(--muted);
+    font-size: 0.85rem;
+}
+
+.register input[type="email"],
+.register input[type="password"],
+.register input[type="tel"] {
+    background: var(--card);
+    border: 1px solid var(--line);
+    color: var(--text);
+    font: inherit;
+    padding: 0.7rem 0.75rem;
+}
+
+.register input:focus {
+    outline: 1px solid var(--accent);
+    border-color: var(--accent);
+}
+
+.register fieldset {
+    border: 1px solid var(--line);
+    margin: 0;
+    padding: 0.85rem 0.9rem 0.4rem;
+}
+
+.register legend {
+    font-family: "JetBrains Mono", monospace;
+    color: var(--accent);
+    padding: 0 0.35rem;
+}
+
+.register .check {
+    display: flex;
+    align-items: center;
+    gap: 0.55rem;
+    margin-bottom: 0.55rem;
+    color: var(--text);
+}
+
+.register button {
+    justify-self: start;
+    background: transparent;
+    color: var(--accent);
+    border: 1px solid var(--accent);
+    font-family: "JetBrains Mono", monospace;
+    padding: 0.75rem 1.1rem;
+    cursor: pointer;
+}
+
+.register button:disabled { opacity: 0.5; cursor: wait; }
+
+#register-status {
+    min-height: 1.4rem;
+    margin: 0;
+    color: var(--text);
+}
+
+#register-status.is-error { color: #ff8d8d; }
+
 @media (max-width: 800px) {
     .hero { padding-top: 8.5rem; }
     .doors { grid-template-columns: 1fr 1fr; }
