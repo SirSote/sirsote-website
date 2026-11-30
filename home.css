@@ -71,7 +71,35 @@ body.cover-page {
     font-weight: 700;
     line-height: 1.05;
     letter-spacing: -0.03em;
+    margin: 0 0 0.45rem;
+}
+
+.live {
+    color: var(--accent);
+    font-family: "JetBrains Mono", monospace;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+}
+.live::before {
+    content: "";
+    display: inline-block;
+    width: 0.42em;
+    height: 0.42em;
+    margin-right: 0.28em;
+    border-radius: 50%;
+    background: var(--accent);
+    box-shadow: 0 0 8px var(--accent);
+    vertical-align: 0.08em;
+    animation: pulse 2s infinite;
+}
+@keyframes pulse {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.5; }
+}
+
+.hero-charge {
     margin: 0 0 1.25rem;
+    font-size: 1.35rem;
 }
 
 .accent-text {
@@ -145,7 +173,13 @@ body.cover-page {
 }
 
 @media (max-width: 800px) {
-    .hero { padding-top: 8.5rem; }
+    .hero {
+        min-height: auto;
+        overflow: visible;
+        justify-content: flex-start;
+        padding-top: 8.5rem;
+        padding-bottom: 5.5rem;
+    }
     .doors { grid-template-columns: 1fr 1fr; }
 }
 
