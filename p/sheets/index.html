@@ -12,6 +12,8 @@
     <link rel="stylesheet" href="sheets.css?v=20261124b">
     <link rel="stylesheet" href="/site-nav.css?v=20261122e">
     <link rel="stylesheet" href="/site-finish.css">
+    <script>document.documentElement.classList.add("is-gated");</script>
+    <link rel="stylesheet" href="/gate.css?v=20261130d">
 </head>
 <body class="tool-page">
     <div class="matrix-bg" aria-hidden="true"><canvas id="matrix"></canvas></div>
@@ -25,6 +27,11 @@
             <li><a href="/p/decodex/">DecodeX</a></li>
         </ul>
     </nav>
+    <div id="gate" class="gate">
+        <h2>Register to open the sheets</h2>
+        <p>Free for the first 1,000 people. After that the spots are gone.</p>
+        <a class="seat" href="/p/register/?next=/p/sheets/">Register free</a>
+    </div>
     <header>
         <h1>Sheets</h1>
     </header>
@@ -61,5 +68,6 @@
         </ul>
     </nav>
     <script src="/site-matrix.js"></script>
+    <script src="/gate.js?v=20261130d"></script>
 </body>
 </html>

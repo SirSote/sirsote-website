@@ -49,8 +49,17 @@
                 say(result.body.error || "Registration is not available right now.", true);
                 return;
             }
+            if (result.body.token) {
+                try { localStorage.setItem("sirsote_session", result.body.token); } catch (err) {}
+            }
+            var next = new URLSearchParams(location.search).get("next") || "";
+            var rooms = ["/p/btc-desk/", "/p/liquidity/", "/p/sheets/", "/p/chain/"];
+            if (rooms.indexOf(next) !== -1) {
+                location.assign(next);
+                return;
+            }
             form.reset();
-            say("Account saved. The opt-ins you checked are stored. Nothing was sent.", false);
+            say("Account saved. The desk, the book, the sheets, and the chain are open. Nothing was sent.", false);
         }).catch(function () {
             say("Registration is not available right now.", true);
         }).then(function () {

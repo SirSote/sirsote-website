@@ -105,6 +105,13 @@ body.cover-page {
     color: var(--accent);
 }
 
+.hero-fine {
+    max-width: 40rem;
+    margin: 0.9rem 0 0;
+    color: var(--muted);
+    font-size: 0.95rem;
+}
+
 .doors {
     display: grid;
     grid-template-columns: repeat(5, minmax(0, 1fr));
