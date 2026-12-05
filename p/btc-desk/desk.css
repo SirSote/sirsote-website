@@ -46,6 +46,27 @@ header {
     font-size: 0.78rem;
 }
 
+.frames {
+    display: flex;
+    gap: 0.25rem;
+    margin-left: 0.35rem;
+}
+.frames button {
+    font-family: "JetBrains Mono", ui-monospace, monospace;
+    font-size: 0.72rem;
+    letter-spacing: 0.06em;
+    color: var(--muted);
+    background: transparent;
+    border: 1px solid var(--line);
+    padding: 0.28rem 0.5rem;
+    cursor: pointer;
+}
+.frames button[aria-pressed="true"] {
+    color: #04140c;
+    background: var(--long);
+    border-color: var(--long);
+}
+
 #status {
     margin-left: auto;
     font-family: "JetBrains Mono", monospace;

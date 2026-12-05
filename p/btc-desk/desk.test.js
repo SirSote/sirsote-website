@@ -14,9 +14,10 @@ function snap(overrides) {
         h1Rsi: 50,
         h1RsiPrev: 46,
         h1Atr: 2,
-        h1Adx: 32,
-        h1Volume: 2,
-        h1VolumeAvg: 1,
+        h1Low: 99.5,
+        h1High: 101.5,
+        h4Adx: 32,
+        pullbackArmed: true,
         recentLows: [99.5, 99.8, 100.2],
         recentHighs: [101, 101.5, 102],
     }, overrides);
@@ -27,7 +28,7 @@ assert.strictEqual(long.call, "LONG");
 assert.strictEqual(long.invalid, 97);
 assert.strictEqual(long.reward2r, 106);
 
-const range = desk.decide(snap({ h1Adx: 18 }));
+const range = desk.decide(snap({ h4Adx: 18 }));
 assert.strictEqual(range.call, "STAND ASIDE");
 assert.strictEqual(range.regime, "RANGE");
 assert.strictEqual(range.invalid, null);
@@ -42,7 +43,7 @@ const stretched = desk.decide(snap({
     recentLows: [109, 110, 111],
 }));
 assert.strictEqual(stretched.call, "WAIT");
-assert.ok(stretched.why.includes("40–50"));
+assert.ok(stretched.why.includes("35–55"));
 
 const short = desk.decide(snap({
     price: 100,
@@ -54,6 +55,8 @@ const short = desk.decide(snap({
     h1EmaFast: 100,
     h1Rsi: 55,
     h1RsiPrev: 58,
+    h1Low: 98.5,
+    h1High: 101,
     recentLows: [98, 98.5, 99],
     recentHighs: [100.2, 100.5, 101],
 }));
@@ -107,9 +110,93 @@ assert.ok(items.some(function (item) { return item.label === "Invalid"; }));
 assert.strictEqual(desk.explainFetchError({ message: "Failed to fetch" }), "Kraken is busy. The chart will try again.");
 assert.strictEqual(desk.explainFetchError({ message: "EGeneral:Too many requests" }), "Kraken is busy. The chart will try again.");
 assert.strictEqual(desk.explainFetchError({ message: "not enough closed candles" }), "not enough closed candles");
+assert.strictEqual(desk.dayLineAutoscale(), null);
+assert.deepStrictEqual(desk.keepFresh([true, true, false, true], [false, false, true, false]), [true, false, false, true]);
+assert.strictEqual(desk.frames["1m"].interval, 1);
+assert.strictEqual(desk.frames["1m"].higher, 15);
+assert.strictEqual(desk.frames["1m"].seconds, 60);
+assert.strictEqual(desk.frames["1m"].bars, 120);
+assert.strictEqual(desk.frames["15m"].interval, 15);
+assert.strictEqual(desk.frames["1h"].bars, 96);
+assert.strictEqual(desk.frames["1D"].bars, 120);
+const repeat = desk.decide(snap({ pullbackArmed: false }));
+assert.strictEqual(repeat.call, "WAIT");
+assert.ok(repeat.why.includes("already printed"));
 assert.strictEqual(desk.nextDelay(0), 60000);
 assert.strictEqual(desk.nextDelay(1), 10000);
 assert.strictEqual(desk.nextDelay(3), 40000);
 assert.ok(desk.nextDelay(8) <= 120000);
+
+function supportBounce(closeUp, secondSwing) {
+    const bars = [];
+    let price = 100;
+    for (let i = 0; i < 40; i++) {
+        const opened = price;
+        const closed = price + (i % 2 === 0 ? 0.15 : -0.15);
+        bars.push({
+            time: i,
+            open: opened,
+            high: Math.max(opened, closed) + 0.2,
+            low: Math.min(opened, closed) - 0.2,
+            close: closed,
+        });
+        price = closed;
+    }
+    [[40, 98], [41, 96], [42, 94], [43, 92]].forEach(function (pair) {
+        const low = pair[1];
+        bars.push({ time: pair[0], open: low + 1, high: low + 1.2, low: low, close: low + 0.4 });
+    });
+    bars.push({ time: 44, open: 91, high: 91.5, low: 90, close: 90.6 });
+    [[45, 93], [46, 94], [47, 95], [48, 96]].forEach(function (pair) {
+        const low = pair[1];
+        bars.push({ time: pair[0], open: low, high: low + 0.8, low: low, close: low + 0.5 });
+    });
+    [[49, 95], [50, 94.5], [51, 94], [52, 93.5], [53, 93]].forEach(function (pair) {
+        const low = pair[1];
+        bars.push({ time: pair[0], open: low + 0.4, high: low + 0.6, low: low, close: low + 0.2 });
+    });
+    const swing = secondSwing == null ? 92 : secondSwing;
+    bars.push({ time: 54, open: swing + 0.4, high: swing + 0.8, low: swing, close: swing + 0.3 });
+    [[55, 93.2], [56, 93.6], [57, 94.0]].forEach(function (pair) {
+        const low = pair[1];
+        bars.push({ time: pair[0], open: low, high: low + 0.5, low: low, close: low + 0.3 });
+    });
+    if (closeUp === false) {
+        bars.push({ time: 58, open: 92.3, high: 93.4, low: 92.05, close: 92.1 });
+        return bars;
+    }
+    bars.push({ time: 58, open: 92.3, high: 93.4, low: 92.05, close: 93.1 });
+    bars.push({ time: 59, open: 92.4, high: 93.0, low: 92.06, close: 92.9 });
+    return bars;
+}
+
+const bounce = desk.supportMarks(supportBounce(true));
+assert.strictEqual(bounce.length, 1);
+assert.strictEqual(bounce[0].time, 58);
+assert.strictEqual(bounce[0].low, 92);
+assert.strictEqual(desk.supportMarks(supportBounce(false)).length, 0);
+assert.strictEqual(desk.supportMarks(supportBounce(true, 89)).length, 0);
+
+const support = desk.decide(snap({
+    h4Adx: 18,
+    h4Close: 90,
+    h4EmaFast: 95,
+    h4EmaSlow: 100,
+    supportLong: true,
+    supportLow: 90,
+    m15Atr: 4,
+    m15Close: 92,
+    m15Time: 1700000900,
+}));
+assert.strictEqual(support.call, "LONG");
+assert.strictEqual(support.regime, "RANGE");
+assert.strictEqual(support.invalid, 89);
+assert.strictEqual(support.reward2r, 98);
+assert.strictEqual(support.price, 92);
+assert.ok(support.why.includes("15-minute support bounce"));
+assert.ok(support.why.includes("not a 4-hour trend long"));
+assert.ok(support.why.includes("1% of the account"));
+const supportItems = desk.bannerItems(support, { liveText: "$92.00" });
+assert.ok(supportItems.some(function (item) { return item.label === "15m close" && item.text === "$92.00"; }));
 
 console.log("desk rules ok");
