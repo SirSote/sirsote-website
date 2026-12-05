@@ -317,4 +317,47 @@ assert.strictEqual(bad.ok, false);
 assert.strictEqual(bad.resubscribe, true);
 assert.strictEqual(wired.wireBids["45283.5"], keptQty);
 
+const hourBars = [{ time: 10, open: 1, high: 2, low: 1, close: 1.5 }];
+let heard = 0;
+book.onTape(function (interval, rows) {
+    if (interval === 60) heard = rows.length;
+});
+book.publishTape(60, hourBars);
+assert.strictEqual(heard, 1);
+book.publishTape(15, hourBars);
+assert.strictEqual(heard, 1);
+let replay = 0;
+book.onTape(function (interval) {
+    if (interval === 60) replay += 1;
+});
+assert.strictEqual(replay, 1);
+book.publishTape(240, [{ time: 20, open: 1, high: 1, low: 1, close: 1 }]);
+assert.strictEqual(heard, 1);
+
+const salesBook = book.createBook(10);
+book.applySnapshot(
+    salesBook,
+    [[100, 1], [99, 2], [98, 4]],
+    [[101, 1.5], [103, 0.5], [102, 3]]
+);
+const sales = book.ladder(salesBook, 100.4, 2);
+assert.strictEqual(sales.asks.length, 2);
+assert.strictEqual(sales.asks[0].price, 102);
+assert.strictEqual(sales.asks[0].qty, 3);
+assert.strictEqual(sales.asks[0].total, 4.5);
+assert.strictEqual(sales.asks[1].price, 101);
+assert.strictEqual(sales.asks[1].qty, 1.5);
+assert.strictEqual(sales.asks[1].total, 1.5);
+assert.strictEqual(sales.bids[0].price, 100);
+assert.strictEqual(sales.bids[0].total, 1);
+assert.strictEqual(sales.bids[1].price, 99);
+assert.strictEqual(sales.bids[1].total, 3);
+assert.strictEqual(sales.last, 100.4);
+assert.ok(Math.abs(sales.bidShare - (3 / 7.5)) < 1e-9);
+assert.ok(Math.abs(sales.askShare - (4.5 / 7.5)) < 1e-9);
+const emptySales = book.ladder(book.createBook(4), NaN, 4);
+assert.strictEqual(emptySales.asks.length, 0);
+assert.strictEqual(emptySales.last, null);
+assert.strictEqual(emptySales.bidShare, null);
+
 console.log("book liquidity ok");

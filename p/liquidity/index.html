@@ -9,7 +9,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="liquidity.css?v=20261121d">
+    <link rel="stylesheet" href="liquidity.css?v=20261205b">
     <link rel="stylesheet" href="/site-nav.css?v=20261122e">
     <link rel="stylesheet" href="/site-finish.css">
 </head>
@@ -27,6 +27,11 @@
     </nav>
     <header>
         <span class="name">liquidity</span>
+        <div id="frames" class="frames" role="group" aria-label="Chart timeframe">
+            <button type="button" data-frame="60" aria-pressed="true">1h</button>
+            <button type="button" data-frame="240">4h</button>
+        </div>
+        <span id="status" data-state="load">connecting</span>
     </header>
     <section class="banner lean" aria-label="Desk lean">
         <span id="lean-call" data-tone="wait">…</span>
@@ -36,6 +41,9 @@
         </div>
     </section>
     <main>
+        <section class="tape" aria-label="Live price">
+            <div id="live-chart"></div>
+        </section>
         <section id="book" class="book" aria-label="Market liquidity">
             <div class="book-bar">
                 <span class="book-name">btc / usd</span>
@@ -61,13 +69,28 @@
                     <div><dt id="wall-ask-label">Ask top</dt><dd id="wall-ask">…</dd></div>
                 </dl>
             </div>
-            <canvas id="book-canvas" aria-hidden="true"></canvas>
+            <div class="book-stage">
+                <canvas id="book-canvas" aria-hidden="true"></canvas>
+                <aside class="ladder" aria-label="Sales log">
+                    <div class="ladder-head">
+                        <span>Sales</span>
+                        <span id="ladder-split"></span>
+                    </div>
+                    <div class="ladder-cols" aria-hidden="true"><span>Price</span><span>USD</span><span>Total</span></div>
+                    <ol id="ladder-asks"></ol>
+                    <p id="ladder-last">…</p>
+                    <ol id="ladder-bids"></ol>
+                    <p class="ladder-note">Kraken book. Not the BYDFI perp.</p>
+                </aside>
+            </div>
             <p id="book-hover" class="book-hover">Hover the book. Brighter bands are more coin resting. Dots are trades.</p>
         </section>
     </main>
-    <script src="/p/btc-desk/desk.js?v=20261121c"></script>
-    <script src="book.js?v=20261127a"></script>
-    <script src="signal.js?v=20261121c"></script>
+    <script src="/p/btc-desk/lightweight-charts.js"></script>
+    <script src="/p/btc-desk/desk.js?v=20261130b"></script>
+    <script src="book.js?v=20261205b"></script>
+    <script src="chart.js?v=20261130c"></script>
+    <script src="signal.js?v=20261130c"></script>
     <nav class="site-foot" aria-label="Group">
         <ul>
             <li><a href="/p/register/">Register</a></li>

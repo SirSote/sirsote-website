@@ -26,6 +26,8 @@
     let latestStall = "";
     const callListeners = [];
     const ohlcListeners = [];
+    const tapeListeners = [];
+    const tapes = { 60: [], 240: [] };
 
     function emitCall() {
         for (let i = 0; i < callListeners.length; i++) callListeners[i](latestCall, latestStall);
@@ -57,6 +59,19 @@
 
     function emitOhlc(row) {
         for (let i = 0; i < ohlcListeners.length; i++) ohlcListeners[i](row);
+    }
+
+    function publishTape(interval, candles) {
+        const key = Number(interval);
+        if (key !== 60 && key !== 240) return;
+        tapes[key] = candles || [];
+        for (let i = 0; i < tapeListeners.length; i++) tapeListeners[i](key, tapes[key]);
+    }
+
+    function onTape(fn) {
+        tapeListeners.push(fn);
+        if (tapes[60].length) fn(60, tapes[60]);
+        if (tapes[240].length) fn(240, tapes[240]);
     }
 
     function deskLean(call) {
@@ -452,6 +467,48 @@
         const total = bidQty + askQty;
         if (total <= 0) return null;
         return bidQty / total;
+    }
+
+    function ladder(book, lastPrice, count) {
+        const rows = count > 0 ? count : 14;
+        function accumulate(map, nearestFirst) {
+            const levels = [];
+            for (const [price, qty] of map) {
+                if (qty > 0) levels.push({ price: price, qty: qty });
+            }
+            levels.sort(function (a, b) {
+                return nearestFirst ? b.price - a.price : a.price - b.price;
+            });
+            const kept = levels.slice(0, rows);
+            let coin = 0;
+            let usd = 0;
+            const built = [];
+            for (let i = 0; i < kept.length; i++) {
+                coin += kept[i].qty;
+                usd += kept[i].qty * kept[i].price;
+                built.push({
+                    price: kept[i].price,
+                    qty: kept[i].qty,
+                    total: coin,
+                    usd: usd,
+                });
+            }
+            return built;
+        }
+        const bids = accumulate(book.bids, true);
+        const asksNear = accumulate(book.asks, false);
+        let bidQty = 0;
+        let askQty = 0;
+        for (let i = 0; i < bids.length; i++) bidQty += bids[i].qty;
+        for (let i = 0; i < asksNear.length; i++) askQty += asksNear[i].qty;
+        const share = bidShare(bidQty, askQty);
+        return {
+            asks: asksNear.slice().reverse(),
+            bids: bids,
+            last: Number.isFinite(lastPrice) ? lastPrice : null,
+            bidShare: share,
+            askShare: share == null ? null : 1 - share,
+        };
     }
 
     function topLevel(map, low, high) {
@@ -851,6 +908,59 @@ function pruneTrades(tape, cutoff) {
                 bookEl.dataset.sign = share == null ? "flat" : signOf(share - 0.5);
             }
             paintLean(share, flow.qty, bidWall, askWall);
+            paintLadder();
+        }
+
+        let priorLast = null;
+        let lastDir = "flat";
+
+        function formatUsdCompact(value) {
+            const abs = Math.abs(value);
+            if (abs >= 1e6) return (abs / 1e6).toFixed(2) + "M";
+            if (abs >= 1e3) return (abs / 1e3).toFixed(1) + "K";
+            if (abs >= 1) return abs.toFixed(0);
+            return abs.toFixed(2);
+        }
+
+        function paintLadder() {
+            const askList = document.getElementById("ladder-asks");
+            const bidList = document.getElementById("ladder-bids");
+            const lastEl = document.getElementById("ladder-last");
+            const splitEl = document.getElementById("ladder-split");
+            if (!askList || !bidList) return;
+            const view = ladder(state.book, state.last, 14);
+            function fill(list, rows, side) {
+                list.replaceChildren();
+                for (let i = 0; i < rows.length; i++) {
+                    const row = rows[i];
+                    const item = document.createElement("li");
+                    item.className = side;
+                    const price = document.createElement("span");
+                    price.textContent = formatPrice(row.price);
+                    const qty = document.createElement("span");
+                    qty.textContent = formatUsdCompact(row.qty * row.price);
+                    const total = document.createElement("span");
+                    total.textContent = formatUsdCompact(row.usd);
+                    item.append(price, qty, total);
+                    list.appendChild(item);
+                }
+            }
+            fill(askList, view.asks, "ask");
+            fill(bidList, view.bids, "bid");
+            if (view.last != null && priorLast != null && view.last !== priorLast) {
+                lastDir = view.last < priorLast ? "down" : "up";
+            }
+            if (view.last != null) priorLast = view.last;
+            if (lastEl) {
+                const arrow = lastDir === "down" ? " ↓" : lastDir === "up" ? " ↑" : "";
+                lastEl.textContent = view.last == null ? "…" : formatPrice(view.last) + arrow;
+                lastEl.dataset.sign = lastDir;
+            }
+            if (splitEl) {
+                splitEl.textContent = view.bidShare == null
+                    ? ""
+                    : "B " + (view.bidShare * 100).toFixed(1) + "%   S " + (view.askShare * 100).toFixed(1) + "%";
+            }
         }
 
         function paintLean(share, deltaQty, bidWall, askWall) {
@@ -1791,6 +1901,7 @@ function pruneTrades(tape, cutoff) {
         heatImage: heatImage,
         bandQty: bandQty,
         bidShare: bidShare,
+        ladder: ladder,
         topLevel: topLevel,
         gains: gains,
         rememberTrades: rememberTrades,
@@ -1817,6 +1928,8 @@ function pruneTrades(tape, cutoff) {
         publishStall: publishStall,
         currentCall: currentCall,
         onOhlc: onOhlc,
+        publishTape: publishTape,
+        onTape: onTape,
         stallNote: stallNote,
         bannerReady: bannerReady,
         afterCandleFailure: afterCandleFailure,

@@ -28,8 +28,14 @@
         const candle = Book.candleFromOhlc(row);
         if (!candle) return;
         const interval = Number(row.interval);
-        if (interval === 60) h1 = Book.mergeCandle(h1, candle);
-        if (interval === 240) h4 = Book.mergeCandle(h4, candle);
+        if (interval === 60) {
+            h1 = Book.mergeCandle(h1, candle);
+            Book.publishTape(60, h1);
+        }
+        if (interval === 240) {
+            h4 = Book.mergeCandle(h4, candle);
+            Book.publishTape(240, h4);
+        }
         publish();
     }
 
@@ -52,9 +58,11 @@
         let failed = false;
         try {
             if (h1.length < 70) h1 = await pull(60, h1);
+            if (h1.length) Book.publishTape(60, h1);
             await delay(1600);
             if (stopped) return;
             if (h4.length < 58) h4 = await pull(240, h4);
+            if (h4.length) Book.publishTape(240, h4);
             publish();
         } catch (error) {
             failed = true;
