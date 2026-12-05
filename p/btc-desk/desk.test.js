@@ -199,4 +199,92 @@ assert.ok(support.why.includes("1% of the account"));
 const supportItems = desk.bannerItems(support, { liveText: "$92.00" });
 assert.ok(supportItems.some(function (item) { return item.label === "15m close" && item.text === "$92.00"; }));
 
+assert.strictEqual(desk.frames["1s"].seconds, 1);
+assert.strictEqual(desk.frames["1s"].stream, true);
+assert.strictEqual(desk.frames["1s"].higher, null);
+assert.strictEqual(desk.frames["1s"].interval, "1s");
+assert.strictEqual(desk.frames["1s"].bars, 180);
+assert.strictEqual(desk.frames["1m"].interval, 1);
+
+const tape = desk.foldTrades([
+    ["100", "1", 1700000000.1, "b", "m", "", 1],
+    ["110", "1", 1700000000.4, "b", "m", "", 2],
+    ["90", "1", 1700000000.8, "s", "m", "", 3],
+    ["105", "2", 1700000001.2, "b", "m", "", 4],
+]);
+assert.strictEqual(tape.closed.length, 1);
+assert.strictEqual(tape.closed[0].time, 1700000000);
+assert.strictEqual(tape.closed[0].open, 100);
+assert.strictEqual(tape.closed[0].high, 110);
+assert.strictEqual(tape.closed[0].low, 90);
+assert.strictEqual(tape.closed[0].close, 90);
+assert.strictEqual(tape.live.time, 1700000001);
+assert.strictEqual(tape.live.open, 105);
+assert.strictEqual(tape.live.close, 105);
+assert.strictEqual(tape.live.volume, 2);
+
+assert.strictEqual(desk.applyTrade(tape, { price: 107, qty: 1, time: 1700000001.5, id: 5 }), "update");
+assert.strictEqual(tape.live.high, 107);
+assert.strictEqual(tape.live.close, 107);
+assert.strictEqual(tape.live.open, 105);
+assert.strictEqual(desk.applyTrade(tape, { price: 80, qty: 1, time: 1700000001.1, id: 6 }), "update");
+assert.strictEqual(tape.live.close, 107);
+assert.strictEqual(tape.live.low, 80);
+assert.strictEqual(desk.applyTrade(tape, { price: 1, qty: 1, time: 1700000001.9, id: 6 }), "dup");
+assert.strictEqual(tape.live.close, 107);
+
+const spot = desk.foldTrades([{
+    symbol: "BTC/USD",
+    side: "buy",
+    price: 50,
+    qty: 0.1,
+    ord_type: "market",
+    trade_id: 9,
+    timestamp: "2023-11-14T22:13:20.000Z",
+}]);
+assert.strictEqual(spot.live.time, Math.floor(Date.parse("2023-11-14T22:13:20.000Z") / 1000));
+assert.strictEqual(spot.live.close, 50);
+assert.strictEqual(spot.closed.length, 0);
+
+const liveBook = desk.emptyBook();
+assert.strictEqual(desk.takeTrades(liveBook, [
+    ["100", "1", 1700000000.1, "b", "m", "", 1],
+    ["101", "1", 1700000002.1, "b", "m", "", 2],
+]), "rebuild");
+assert.strictEqual(liveBook.closed.length, 1);
+assert.strictEqual(liveBook.closed[0].close, 100);
+assert.strictEqual(liveBook.live.time, 1700000002);
+assert.strictEqual(liveBook.live.close, 101);
+assert.strictEqual(desk.takeTrades(liveBook, [
+    ["103", "1", 1700000002.4, "b", "m", "", 3],
+]), "update");
+assert.strictEqual(liveBook.live.high, 103);
+assert.strictEqual(liveBook.live.close, 103);
+assert.strictEqual(liveBook.closed.length, 1);
+assert.strictEqual(desk.takeTrades(liveBook, [
+    ["104", "1", 1700000003.1, "b", "m", "", 4],
+]), "new");
+assert.strictEqual(liveBook.live.time, 1700000003);
+assert.strictEqual(liveBook.live.open, 104);
+assert.strictEqual(liveBook.closed[liveBook.closed.length - 1].close, 103);
+assert.strictEqual(desk.takeTrades(liveBook, [
+    ["100", "1", 1700000000.2, "b", "m", "", 1],
+    ["99", "1", 1699999999.2, "b", "m", "", 8],
+]), "rebuild");
+assert.strictEqual(liveBook.live.close, 104);
+assert.strictEqual(liveBook.closed[0].time, 1699999999);
+assert.strictEqual(liveBook.closed[0].close, 99);
+assert.strictEqual(desk.takeTrades(liveBook, [
+    ["104", "1", 1700000003.1, "b", "m", "", 4],
+]), "dup");
+assert.strictEqual(liveBook.live.volume, 1);
+
+const taped = desk.bannerItems(long, { liveText: "$100.00", tape: true });
+assert.strictEqual(taped[0].text, "LONG");
+assert.ok(taped[taped.length - 1].text.includes("Kraken spot"));
+assert.ok(taped[taped.length - 1].text.includes("not the perpetual"));
+assert.ok(taped[taped.length - 1].text.includes("1-hour read"));
+const plain = desk.bannerItems(long, { liveText: "$100.00" });
+assert.ok(!plain[plain.length - 1].text.includes("Kraken spot"));
+
 console.log("desk rules ok");

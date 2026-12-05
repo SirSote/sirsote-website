@@ -27,7 +27,8 @@
     </nav>
     <header>
         <span class="name">btc desk</span>
-        <div id="frames" class="frames" role="group" aria-label="Chart timeframe" title="Candles and arrows follow this button. 1m arrows use the 15-minute trend. A 15-minute support bounce can set the call. Otherwise the call stays the 1-hour read.">
+        <div id="frames" class="frames" role="group" aria-label="Chart timeframe" title="Candles follow this button. 1s is Kraken spot trades and does not change the call. 1m arrows use the 15-minute trend. A 15-minute support bounce can set the call. Otherwise the call stays the 1-hour read.">
+            <button type="button" data-frame="1s" title="Kraken spot BTC/USD. The open second updates as trades print. Not the BYDFI perp.">1s</button>
             <button type="button" data-frame="1m">1m</button>
             <button type="button" data-frame="15m">15m</button>
             <button type="button" data-frame="1h" aria-pressed="true">1h</button>
@@ -46,7 +47,7 @@
         <div id="chart"></div>
     </main>
     <script src="lightweight-charts.js"></script>
-    <script src="desk.js?v=20261205a"></script>
+    <script src="desk.js?v=20261205b"></script>
     <nav class="site-foot" aria-label="Group">
         <ul>
             <li><a href="/p/register/">Register</a></li>

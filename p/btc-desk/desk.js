@@ -1,5 +1,6 @@
 /* Same rules as ~/Documents/.vault/btc-signal/signal.py.
-   A call is a readout. This page never sends an order. */
+   A call is a readout. This page never sends an order.
+   The 1-second frame is a Kraken spot trade tape. It does not feed the call. */
 (function (factory) {
     const api = factory();
     if (typeof module !== "undefined" && module.exports) module.exports = api;
@@ -24,12 +25,15 @@
     const SUPPORT_NEAR = 0.0015;
     const SUPPORT_PAD_ATR = 0.25;
     const FRAMES = {
+        "1s": { interval: "1s", seconds: 1, higher: null, higherSeconds: 60, bars: 180, stream: true },
         "1m": { interval: 1, seconds: 60, higher: 15, higherSeconds: 900, bars: 120 },
         "15m": { interval: 15, seconds: 900, higher: 240, higherSeconds: 14400, bars: 96 },
         "1h": { interval: 60, seconds: 3600, higher: 240, higherSeconds: 14400, bars: 96 },
         "4h": { interval: 240, seconds: 14400, higher: 1440, higherSeconds: 86400, bars: 96 },
         "1D": { interval: 1440, seconds: 86400, higher: 1440, higherSeconds: 86400, bars: 120 },
     };
+    const TAPE_KEEP = 8000;
+    const SECOND_KEEP = 900;
     const TZ = "America/New_York";
 
     const DAY_FAST = 21;
@@ -574,6 +578,15 @@
         return rowsToCandles(payload.result[pair]);
     }
 
+    async function fetchTrades() {
+        const response = await fetch("https://api.kraken.com/0/public/Trades?pair=XBTUSD", { cache: "no-store" });
+        if (!response.ok) throw new Error("Kraken trades " + response.status);
+        const payload = await response.json();
+        if (payload.error && payload.error.length) throw new Error(payload.error.join(", "));
+        const pair = Object.keys(payload.result).find(function (key) { return key !== "last"; });
+        return payload.result[pair] || [];
+    }
+
     async function fetchTicker() {
         const response = await fetch("https://api.kraken.com/0/public/Ticker?pair=XBTUSD");
         if (!response.ok) throw new Error("Kraken ticker " + response.status);
@@ -587,14 +600,189 @@
         return "$" + value.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
     }
 
-    function when(epoch) {
-        return new Intl.DateTimeFormat("en-US", {
+    function when(epoch, withSeconds) {
+        const options = {
             timeZone: TZ,
             weekday: "short",
             hour: "numeric",
             minute: "2-digit",
             timeZoneName: "short",
-        }).format(new Date(epoch * 1000));
+        };
+        if (withSeconds) options.second = "2-digit";
+        return new Intl.DateTimeFormat("en-US", options).format(new Date(epoch * 1000));
+    }
+
+    function emptyBook() {
+        return { closed: [], live: null, seen: Object.create(null), tape: [] };
+    }
+
+    function tradeStamp(time) {
+        const n = Number(time);
+        if (!Number.isFinite(n)) return null;
+        return n > 1e12 ? n / 1000 : n;
+    }
+
+    function tradeSecond(time) {
+        const stamp = tradeStamp(time);
+        return stamp == null ? null : Math.floor(stamp);
+    }
+
+    function parseTrade(raw) {
+        if (!raw) return null;
+        if (Array.isArray(raw)) {
+            const stamp = tradeStamp(raw[2]);
+            const price = Number(raw[0]);
+            if (stamp == null || !Number.isFinite(price)) return null;
+            return { id: raw[6], price: price, qty: Number(raw[1]) || 0, time: stamp };
+        }
+        if (raw.timestamp == null && raw.time != null && raw.price != null) {
+            const stamp = tradeStamp(raw.time);
+            const price = Number(raw.price);
+            if (stamp == null || !Number.isFinite(price)) return null;
+            return { id: raw.id, price: price, qty: Number(raw.qty != null ? raw.qty : raw.volume) || 0, time: stamp };
+        }
+        const stamp = Date.parse(raw.timestamp) / 1000;
+        const price = Number(raw.price);
+        if (!Number.isFinite(stamp) || !Number.isFinite(price)) return null;
+        return {
+            id: raw.trade_id != null ? raw.trade_id : raw.id,
+            price: price,
+            qty: Number(raw.qty != null ? raw.qty : raw.volume) || 0,
+            time: stamp,
+        };
+    }
+
+    function byTradeTime(a, b) {
+        if (a.time !== b.time) return a.time - b.time;
+        const left = String(a.id);
+        const right = String(b.id);
+        if (left < right) return -1;
+        if (left > right) return 1;
+        return 0;
+    }
+
+    function rememberTrade(book, id) {
+        if (id == null || id === "") return false;
+        const key = String(id);
+        if (Object.prototype.hasOwnProperty.call(book.seen, key)) return true;
+        book.seen[key] = true;
+        return false;
+    }
+
+    function candleFromPrint(second, price, qty, stamp) {
+        return { time: second, open: price, high: price, low: price, close: price, volume: qty, lastStamp: stamp };
+    }
+
+    function paintPrint(bar, price, qty, stamp) {
+        if (price > bar.high) bar.high = price;
+        if (price < bar.low) bar.low = price;
+        bar.volume += qty;
+        if (stamp >= bar.lastStamp) {
+            bar.close = price;
+            bar.lastStamp = stamp;
+        }
+    }
+
+    function trimClosed(book) {
+        if (book.closed.length > SECOND_KEEP) book.closed.splice(0, book.closed.length - SECOND_KEEP);
+    }
+
+    function trimTape(book) {
+        if (!book.tape || book.tape.length <= TAPE_KEEP) return;
+        const drop = book.tape.splice(0, book.tape.length - TAPE_KEEP);
+        for (let i = 0; i < drop.length; i++) {
+            if (drop[i].id == null || drop[i].id === "") continue;
+            delete book.seen[String(drop[i].id)];
+        }
+    }
+
+    function applyTrade(book, raw) {
+        const trade = raw && raw.price != null && raw.time != null && !Array.isArray(raw) && raw.timestamp == null
+            ? raw
+            : parseTrade(raw);
+        if (!trade) return "skip";
+        if (rememberTrade(book, trade.id)) return "dup";
+        const second = tradeSecond(trade.time);
+        if (second == null) return "skip";
+        if (!book.live) {
+            book.live = candleFromPrint(second, trade.price, trade.qty, trade.time);
+            return "new";
+        }
+        if (second === book.live.time) {
+            paintPrint(book.live, trade.price, trade.qty, trade.time);
+            return "update";
+        }
+        if (second > book.live.time) {
+            book.closed.push(book.live);
+            trimClosed(book);
+            book.live = candleFromPrint(second, trade.price, trade.qty, trade.time);
+            return "new";
+        }
+        for (let i = book.closed.length - 1; i >= 0; i--) {
+            if (book.closed[i].time === second) {
+                paintPrint(book.closed[i], trade.price, trade.qty, trade.time);
+                return "patch";
+            }
+            if (book.closed[i].time < second) break;
+        }
+        return "old";
+    }
+
+    function foldTrades(rows) {
+        const book = emptyBook();
+        const trades = [];
+        for (let i = 0; i < (rows || []).length; i++) {
+            const trade = parseTrade(rows[i]);
+            if (trade) trades.push(trade);
+        }
+        trades.sort(byTradeTime);
+        for (let i = 0; i < trades.length; i++) applyTrade(book, trades[i]);
+        return book;
+    }
+
+    function replaceBook(book, next) {
+        book.closed = next.closed;
+        book.live = next.live;
+        book.seen = next.seen;
+    }
+
+    function takeTrades(book, rows) {
+        const incoming = [];
+        for (let i = 0; i < (rows || []).length; i++) {
+            const trade = parseTrade(rows[i]);
+            if (!trade) continue;
+            const key = trade.id == null || trade.id === "" ? "" : String(trade.id);
+            if (key && Object.prototype.hasOwnProperty.call(book.seen, key)) continue;
+            incoming.push(trade);
+        }
+        if (!incoming.length) return "dup";
+        incoming.sort(byTradeTime);
+        if (!book.tape) book.tape = [];
+        for (let i = 0; i < incoming.length; i++) book.tape.push(incoming[i]);
+        trimTape(book);
+        const first = book.closed.length ? book.closed[0].time : (book.live ? book.live.time : null);
+        if (first != null && tradeSecond(incoming[0].time) < first) {
+            replaceBook(book, foldTrades(book.tape));
+            return "rebuild";
+        }
+        const wasEmpty = !book.live && book.closed.length === 0;
+        let mode = null;
+        let opened = 0;
+        for (let i = 0; i < incoming.length; i++) {
+            const result = applyTrade(book, incoming[i]);
+            if (result === "old" || result === "patch") {
+                replaceBook(book, foldTrades(book.tape));
+                return "rebuild";
+            }
+            if (result === "new") {
+                opened += 1;
+                mode = "new";
+            } else if (result === "update" && mode !== "new") {
+                mode = "update";
+            }
+        }
+        if (wasEmpty || opened > 1) return "rebuild";
+        return mode || "dup";
     }
 
     function dayLineAutoscale() {
@@ -624,11 +812,12 @@
             items.push({ kind: "fact", label: "Invalid", text: money(call.invalid) });
             items.push({ kind: "fact", label: "2R sketch", text: money(call.reward2r) });
         }
+        const note = supportBounce
+            ? "The arrow is a 15-minute support bounce. The 4-hour trend is still aside. Nothing on this page sends an order."
+            : "Arrows mark a pullback on these candles. The call stays the 1-hour read. Nothing on this page sends an order.";
         items.push({
             kind: "why",
-            text: supportBounce
-                ? "The arrow is a 15-minute support bounce. The 4-hour trend is still aside. Nothing on this page sends an order."
-                : "Arrows mark a pullback on these candles. The call stays the 1-hour read. Nothing on this page sends an order.",
+            text: live.tape ? "Kraken spot BTC/USD, not the perpetual. " + note : note,
         });
         return items;
     }
@@ -696,6 +885,9 @@
             call: null,
             follow: true,
             applying: false,
+            painted: "",
+            socket: null,
+            reconnect: 0,
         };
         let warmed = false;
 
@@ -712,16 +904,23 @@
                 if (!button || !FRAMES[button.dataset.frame]) return;
                 view.frame = button.dataset.frame;
                 view.follow = true;
+                view.painted = "";
                 paintFrames();
-                if (cache[FRAMES[view.frame].interval]) {
+                fitTimeAxis();
+                if (FRAMES[view.frame].stream) ensureTrades();
+                const chosen = FRAMES[view.frame];
+                const age = bookAge(chosen.interval);
+                if (cache[chosen.interval]) {
                     recompute();
                     drawCandles();
+                    paintStatus();
                 }
                 failures = 0;
-                scheduleCandles(0);
+                scheduleCandles(chosen.stream || age > 20000 ? 0 : Math.max(1000, 20000 - age));
             });
         }
         paintFrames();
+        fitTimeAxis();
 
         function renderTicker(items) {
             if (!tickerEl) return;
@@ -743,6 +942,7 @@
                     value.textContent = item.text;
                     if (item.tone) value.dataset.tone = item.tone;
                     if (item.line) value.dataset.line = item.line;
+                    if (item.label === "Live") value.dataset.live = "price";
                     span.append(value);
                     seq.append(span);
                 });
@@ -758,13 +958,42 @@
             }
         }
 
+        function setLivePrice(price) {
+            if (price == null || !Number.isFinite(price)) return;
+            view.livePrice = price;
+            if (!tickerEl) return;
+            const text = money(price);
+            tickerEl.querySelectorAll("[data-live]").forEach(function (node) {
+                node.textContent = text;
+            });
+            if (tickerLiveEl && view.call) tickerLiveEl.textContent = view.call.call + ". Live " + text;
+        }
+
         function paint(call) {
             view.call = call;
+            const tape = !!FRAMES[view.frame].stream;
+            const signature = [call.call, call.why, call.price, call.invalid, tape, view.dayFast, view.daySlow].join("|");
+            if (signature === view.painted) {
+                setLivePrice(view.livePrice);
+                return;
+            }
+            view.painted = signature;
             renderTicker(bannerItems(call, {
                 liveText: view.livePrice == null ? "…" : money(view.livePrice),
                 dayFast: view.dayFast == null ? "…" : money(view.dayFast),
                 daySlow: view.daySlow == null ? "…" : money(view.daySlow),
+                tape: tape,
             }));
+        }
+
+        function fitTimeAxis() {
+            const stream = !!FRAMES[view.frame].stream;
+            chart.applyOptions({
+                timeScale: { timeVisible: true, secondsVisible: stream },
+                localization: {
+                    timeFormatter: function (timestamp) { return when(timestamp, stream); },
+                },
+            });
         }
 
         function activeBook() {
@@ -778,13 +1007,16 @@
             const bars = book.live ? closed.concat([Object.assign({}, book.live)]) : closed.map(function (bar) {
                 return Object.assign({}, bar);
             });
-            if (view.livePrice != null && book.live && bars.length) {
+            const frame = FRAMES[view.frame];
+            if (!frame.stream && view.livePrice != null && book.live && bars.length) {
                 const last = bars[bars.length - 1];
                 last.high = Math.max(last.high, view.livePrice);
                 last.low = Math.min(last.low, view.livePrice);
                 last.close = view.livePrice;
             }
-            return bars;
+            return bars.map(function (bar) {
+                return { time: bar.time, open: bar.open, high: bar.high, low: bar.low, close: bar.close };
+            });
         }
 
         function recompute() {
@@ -800,8 +1032,8 @@
             }
             const frame = FRAMES[view.frame];
             const book = cache[frame.interval];
-            const higherBook = cache[frame.higher];
-            if (!book || !higherBook) {
+            const higherBook = frame.higher == null ? null : cache[frame.higher];
+            if (frame.stream || !book || !higherBook) {
                 view.marks = [];
                 return;
             }
@@ -820,6 +1052,8 @@
             const bars = barsForChart();
             if (!bars.length) return;
             const book = activeBook();
+            view.applying = true;
+            try {
             series.setData(bars);
             const fast = ema((book.closed || []).map(function (c) { return c.close; }), EMA_FAST);
             emaLine.setData((book.closed || []).map(function (c, i) {
@@ -849,11 +1083,12 @@
             series.setMarkers((view.marks || []).filter(function (mark) { return onChart[mark.time]; }));
             if (view.follow) {
                 const span = FRAMES[view.frame].bars;
-                view.applying = true;
                 chart.timeScale().setVisibleLogicalRange({
                     from: Math.max(0, bars.length - span),
                     to: bars.length + 2,
                 });
+            }
+            } finally {
                 view.applying = false;
             }
             if (view.call) paint(view.call);
@@ -877,10 +1112,94 @@
             cache[interval] = { closed: split.closed, live: split.live, fetchedAt: Date.now() };
         }
 
+        function chartCandle(bar) {
+            return { time: bar.time, open: bar.open, high: bar.high, low: bar.low, close: bar.close };
+        }
+
+        function onTape(rows) {
+            if (!cache["1s"]) cache["1s"] = emptyBook();
+            const mode = takeTrades(cache["1s"], rows);
+            const live = cache["1s"].live;
+            if (live) view.livePrice = live.close;
+            if (view.frame !== "1s" || !live || mode === "dup" || mode === "skip") return mode;
+            paintStatus();
+            if (mode === "update") {
+                try {
+                    series.update(chartCandle(live));
+                } catch (error) {
+                    drawCandles();
+                    return mode;
+                }
+                setLivePrice(live.close);
+                return mode;
+            }
+            drawCandles();
+            return mode;
+        }
+
+        function ensureTrades() {
+            if (view.socket && (view.socket.readyState === 0 || view.socket.readyState === 1)) return;
+            if (typeof WebSocket !== "function") return;
+            const socket = new WebSocket("wss://ws.kraken.com/v2");
+            view.socket = socket;
+            const beat = setInterval(function () {
+                if (socket.readyState === 1) {
+                    try {
+                        socket.send(JSON.stringify({ method: "ping" }));
+                    } catch (error) {
+                        // The close handler reconnects.
+                    }
+                }
+            }, 20000);
+            socket.onopen = function () {
+                if (view.socket !== socket) {
+                    clearInterval(beat);
+                    socket.close();
+                    return;
+                }
+                socket.send(JSON.stringify({
+                    method: "subscribe",
+                    params: { channel: "trade", symbol: ["BTC/USD"], snapshot: true },
+                }));
+            };
+            socket.onmessage = function (event) {
+                if (view.socket !== socket) return;
+                let message;
+                try {
+                    message = JSON.parse(event.data);
+                } catch (error) {
+                    return;
+                }
+                if (!message || message.channel !== "trade" || !Array.isArray(message.data)) return;
+                onTape(message.data);
+            };
+            socket.onclose = function () {
+                clearInterval(beat);
+                if (view.socket !== socket) return;
+                view.socket = null;
+                if (view.frame === "1s") paintStatus();
+                clearTimeout(view.reconnect);
+                view.reconnect = setTimeout(ensureTrades, 1500);
+            };
+        }
+
         async function refreshCandles() {
             const frame = FRAMES[view.frame];
-            await loadInterval(frame.interval);
-            if (cache[frame.interval]) drawCandles();
+            if (frame.stream) {
+                ensureTrades();
+                if (!view.seeded) {
+                    view.seeded = true;
+                    try {
+                        onTape(await fetchTrades());
+                    } catch (error) {
+                        view.seeded = false;
+                        if (!cache["1s"]) throw error;
+                    }
+                }
+            } else {
+                await loadInterval(frame.interval);
+                if (cache[frame.interval]) drawCandles();
+            }
             if (!warmed) {
                 for (let i = 0; i < [15, 60, 240, 1440].length; i++) {
                     const interval = [15, 60, 240, 1440][i];
@@ -893,6 +1212,19 @@
                     }
                 }
                 warmed = true;
+            } else if (frame.stream) {
+                await pause(400);
+                try {
+                    await loadInterval(60);
+                } catch (error) {
+                    // The call keeps the last closed hour until Kraken answers.
+                }
+                await pause(400);
+                try {
+                    await loadInterval(15);
+                } catch (error) {
+                    // Keep the last 15-minute book. The banner uses that until the next read.
+                }
             } else if (frame.interval !== 15) {
                 await pause(400);
                 try {
@@ -902,12 +1234,43 @@
                 }
             }
             recompute();
-            statusEl.textContent = "live";
-            statusEl.dataset.state = "live";
+            paintStatus();
             drawCandles();
         }
 
+        function bookAge(interval) {
+            const book = cache[interval];
+            if (!book || !book.fetchedAt) return Infinity;
+            return Date.now() - book.fetchedAt;
+        }
+
+        function paintStatus() {
+            if (!statusEl) return;
+            const frame = FRAMES[view.frame];
+            if (frame.stream) {
+                const book = cache["1s"];
+                const socket = view.socket;
+                const closed = !socket || socket.readyState >= 2;
+                if (book && book.live && !closed) {
+                    statusEl.textContent = "kraken spot";
+                    statusEl.dataset.state = "live";
+                } else if (book && book.live) {
+                    statusEl.textContent = "retry";
+                    statusEl.dataset.state = "down";
+                } else {
+                    statusEl.textContent = "connecting";
+                    statusEl.dataset.state = "load";
+                }
+                statusEl.title = "Kraken spot BTC/USD trades. Not the BYDFI perp.";
+                return;
+            }
+            statusEl.textContent = "live";
+            statusEl.dataset.state = "live";
+            statusEl.title = "Read Kraken again";
+        }
+
         async function refreshTicker() {
+            if (FRAMES[view.frame].stream) return;
             view.livePrice = await fetchTicker();
             if (!activeBook()) return;
             if (view.call && statusEl.dataset.state !== "live") {
@@ -930,10 +1293,17 @@
                 failures = 0;
             } catch (error) {
                 failures += 1;
-                statusEl.dataset.state = "down";
-                statusEl.textContent = "retry";
-                if (!activeBook()) {
+                const book = activeBook();
+                const fresh = book && book.fetchedAt && Date.now() - book.fetchedAt < 120000;
+                if (!book) {
+                    statusEl.dataset.state = "down";
+                    statusEl.textContent = "retry";
                     renderTicker([{ kind: "why", text: explainFetchError(error) }]);
+                } else if (FRAMES[view.frame].stream || fresh) {
+                    paintStatus();
+                } else {
+                    statusEl.dataset.state = "down";
+                    statusEl.textContent = "retry";
                 }
             } finally {
                 busy = false;
@@ -984,6 +1354,11 @@
         explainFetchError: explainFetchError,
         nextDelay: nextDelay,
         fetchOhlc: fetchOhlc,
+        emptyBook: emptyBook,
+        parseTrade: parseTrade,
+        applyTrade: applyTrade,
+        foldTrades: foldTrades,
+        takeTrades: takeTrades,
         mount: mount,
     };
 });
