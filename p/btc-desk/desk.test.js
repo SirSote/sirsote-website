@@ -183,11 +183,14 @@ function flatBars(n, price) {
     for (let i = 0; i < n; i++) bars.push({ time: i, open: price, high: price, low: price, close: price });
     return bars;
 }
-const buyBars = flatBars(30, 100).concat([{ time: 30, open: 100, high: 112, low: 100, close: 111 }]);
+const buyBars = flatBars(30, 100).concat([{ time: 30, open: 110, high: 121, low: 109, close: 120 }]);
 const bought = desk.jbravoWalk(buyBars);
 assert.strictEqual(bought.last.side, "LONG");
 assert.strictEqual(bought.signals[bought.signals.length - 1].signal, "Buy");
-const sold = desk.jbravoWalk(buyBars.concat([{ time: 31, open: 111, high: 111, low: 80, close: 81 }]));
+const pierce = desk.jbravoWalk(flatBars(30, 100).concat([{ time: 30, open: 99, high: 121, low: 99, close: 120 }]));
+assert.strictEqual(pierce.last.side, "WAIT");
+assert.strictEqual(pierce.signals.length, 0);
+const sold = desk.jbravoWalk(buyBars.concat([{ time: 31, open: 120, high: 120, low: 80, close: 81 }]));
 assert.strictEqual(sold.last.side, "SHORT");
 assert.strictEqual(sold.signals[sold.signals.length - 1].signal, "Sell");
 

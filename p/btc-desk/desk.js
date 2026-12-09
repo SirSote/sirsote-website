@@ -113,6 +113,8 @@
         const closes = candles.map(function (bar) { return bar.close; });
         const sma9 = sma(closes, SMA_FAST);
         const ema20 = ema(closes, EMA_SWING);
+        const sma20 = sma(closes, EMA_SWING);
+        const sma180 = sma(closes, 180);
         const sma200 = sma(closes, SMA_SLOW);
         let inLong = false;
         let seen = false;
@@ -120,18 +122,23 @@
         let last = { side: "WAIT", strong: false, signal: null, sma9: null, ema20: null, sma200: null, time: null };
         for (let i = 0; i < candles.length; i++) {
             if (sma9[i] == null || ema20[i] == null) continue;
-            const alignedUp = sma200[i] != null && sma9[i] > ema20[i] && ema20[i] > sma200[i]
-                && slopingUp(sma9, i) && slopingUp(ema20, i) && slopingUp(sma200, i);
-            const alignedDown = sma200[i] != null && sma9[i] < ema20[i] && ema20[i] < sma200[i]
-                && slopingDown(sma9, i) && slopingDown(ema20, i) && slopingDown(sma200, i);
+            const sma9Up = slopingUp(sma9, i);
+            const sma180Up = slopingUp(sma180, i);
+            const ema20Up = i >= SLOPE_BARS && sma20[i - SLOPE_BARS] != null && ema20[i] > sma20[i - SLOPE_BARS];
+            const stackedUp = sma200[i] != null && sma9[i] > ema20[i] && ema20[i] > sma200[i];
+            const stackedDown = sma200[i] != null && sma9[i] < ema20[i] && ema20[i] < sma200[i];
+            const alignedUp = stackedUp && sma9Up && sma180Up && ema20Up;
+            const alignedDown = stackedDown && !sma9Up && !sma180Up && !ema20Up;
+            const bodyLow = Math.min(candles[i].open, candles[i].close);
+            const sellMa = sma9[i] < ema20[i] ? sma9[i] : ema20[i];
             let signal = null;
             let strong = false;
-            if (!inLong && candles[i].close > sma9[i]) {
+            if (!inLong && bodyLow > sma9[i]) {
                 inLong = true;
                 seen = true;
                 strong = alignedUp;
                 signal = strong ? "Strong Buy" : "Buy";
-            } else if (inLong && candles[i].close < ema20[i]) {
+            } else if (inLong && candles[i].close < sellMa) {
                 inLong = false;
                 seen = true;
                 strong = alignedDown;
@@ -418,19 +425,20 @@
                 + money(snap.price) + " vs SMA 9 " + money(sma9)
                 + (ema20 != null ? " and EMA 20 " + money(ema20) : "")
                 + "." + stack
+                + " A buy needs the whole body above SMA 9. A sell is a close under the lower of SMA 9 and EMA 20."
                 + " Put the stop a short distance away, and risk only 1% of the account.";
         }
         if (side === "LONG") {
             return "JBravo is long. This hour closed at " + money(snap.price)
-                + ". Still holding until a close under EMA 20"
+                + ". Still holding until a close under the lower of SMA 9 and EMA 20"
                 + (ema20 != null ? " (" + money(ema20) + ")" : "") + ".";
         }
         if (side === "SHORT") {
             return "JBravo is short. This hour closed at " + money(snap.price)
-                + ". Still holding until a close back above SMA 9 (" + money(sma9) + ").";
+                + ". Still holding until the whole body sits back above SMA 9 (" + money(sma9) + ").";
         }
-        return "JBravo has not fired. Wait for a full hour to close above SMA 9 (" + money(sma9)
-            + ") or, after a buy, below EMA 20.";
+        return "JBravo has not fired. Wait for a full hour whose body sits above SMA 9 (" + money(sma9)
+            + ") or, after a buy, a close under the lower of SMA 9 and EMA 20.";
     }
 
     function decide(snap) {
@@ -891,7 +899,7 @@
             wickDownColor: "#ff3366",
         });
         const sma9Line = chart.addLineSeries({
-            color: "#ff3366",
+            color: "#ff0000",
             lineWidth: 2,
             priceLineVisible: false,
             lastValueVisible: false,
@@ -1065,7 +1073,7 @@
                 view.marks = [];
                 return;
             }
-            view.marks = markers(book.closed);
+            view.marks = markers((book.closed || []).concat(book.live ? [book.live] : []));
         }
 
         function drawCandles() {
