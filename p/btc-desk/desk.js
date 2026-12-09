@@ -1,4 +1,4 @@
-/* Same rules as ~/Documents/.vault/btc-signal/signal.py.
+/* Same JBravo Swing rules as ~/Documents/.sote/btc-signal/signal.py.
    A call is a readout. This page never sends an order.
    The 1-second frame is a Kraken spot trade tape. It does not feed the call. */
 (function (factory) {
@@ -36,8 +36,10 @@
     const SECOND_KEEP = 900;
     const TZ = "America/New_York";
 
-    const DAY_FAST = 21;
-    const DAY_SLOW = 200;
+    const SMA_FAST = 9;
+    const EMA_SWING = 20;
+    const SMA_SLOW = 200;
+    const SLOPE_BARS = 2;
 
     function sma(values, period) {
         const out = new Array(values.length).fill(null);
@@ -91,6 +93,63 @@
             out[i] = prev;
         }
         return out;
+    }
+
+    function slopingUp(series, index) {
+        if (index < SLOPE_BARS) return false;
+        const now = series[index];
+        const prior = series[index - SLOPE_BARS];
+        return now != null && prior != null && now > prior;
+    }
+
+    function slopingDown(series, index) {
+        if (index < SLOPE_BARS) return false;
+        const now = series[index];
+        const prior = series[index - SLOPE_BARS];
+        return now != null && prior != null && now < prior;
+    }
+
+    function jbravoWalk(candles) {
+        const closes = candles.map(function (bar) { return bar.close; });
+        const sma9 = sma(closes, SMA_FAST);
+        const ema20 = ema(closes, EMA_SWING);
+        const sma200 = sma(closes, SMA_SLOW);
+        let inLong = false;
+        let seen = false;
+        const signals = [];
+        let last = { side: "WAIT", strong: false, signal: null, sma9: null, ema20: null, sma200: null, time: null };
+        for (let i = 0; i < candles.length; i++) {
+            if (sma9[i] == null || ema20[i] == null) continue;
+            const alignedUp = sma200[i] != null && sma9[i] > ema20[i] && ema20[i] > sma200[i]
+                && slopingUp(sma9, i) && slopingUp(ema20, i) && slopingUp(sma200, i);
+            const alignedDown = sma200[i] != null && sma9[i] < ema20[i] && ema20[i] < sma200[i]
+                && slopingDown(sma9, i) && slopingDown(ema20, i) && slopingDown(sma200, i);
+            let signal = null;
+            let strong = false;
+            if (!inLong && candles[i].close > sma9[i]) {
+                inLong = true;
+                seen = true;
+                strong = alignedUp;
+                signal = strong ? "Strong Buy" : "Buy";
+            } else if (inLong && candles[i].close < ema20[i]) {
+                inLong = false;
+                seen = true;
+                strong = alignedDown;
+                signal = strong ? "Strong Sell" : "Sell";
+            }
+            const side = seen ? (inLong ? "LONG" : "SHORT") : "WAIT";
+            last = {
+                side: side,
+                strong: signal ? strong : (inLong ? alignedUp : alignedDown && seen),
+                signal: signal,
+                sma9: sma9[i],
+                ema20: ema20[i],
+                sma200: sma200[i],
+                time: candles[i].time,
+            };
+            if (signal) signals.push(last);
+        }
+        return { last: last, signals: signals, sma9: sma9, ema20: ema20, sma200: sma200 };
     }
 
     function rsi(closes, period) {
@@ -350,86 +409,65 @@
         return marks;
     }
 
+    function jbravoWhy(snap, side) {
+        const sma9 = snap.h1Sma9 != null ? snap.h1Sma9 : snap.h1EmaFast;
+        const ema20 = snap.h1Ema20;
+        if (snap.jbravoSignal) {
+            const stack = snap.jbravoStrong ? " SMA 9, EMA 20, and SMA 200 are stacked with the move." : "";
+            return "JBravo printed a " + snap.jbravoSignal.toLowerCase() + " on this hour. Closed "
+                + money(snap.price) + " vs SMA 9 " + money(sma9)
+                + (ema20 != null ? " and EMA 20 " + money(ema20) : "")
+                + "." + stack
+                + " Put the stop a short distance away, and risk only 1% of the account.";
+        }
+        if (side === "LONG") {
+            return "JBravo is long. This hour closed at " + money(snap.price)
+                + ". Still holding until a close under EMA 20"
+                + (ema20 != null ? " (" + money(ema20) + ")" : "") + ".";
+        }
+        if (side === "SHORT") {
+            return "JBravo is short. This hour closed at " + money(snap.price)
+                + ". Still holding until a close back above SMA 9 (" + money(sma9) + ").";
+        }
+        return "JBravo has not fired. Wait for a full hour to close above SMA 9 (" + money(sma9)
+            + ") or, after a buy, below EMA 20.";
+    }
+
     function decide(snap) {
-        const lean = direction(snap.h4EmaFast, snap.h4EmaSlow);
-        const trend = regime(snap.h4Close, snap.h4EmaFast, snap.h4EmaSlow, snap.h4Adx);
+        const side = snap.jbravoSide || "WAIT";
+        const four = snap.h4JbravoSide || "WAIT";
+        const trend = four === "LONG" || four === "SHORT" ? four : "RANGE";
+        const sma9 = snap.h1Sma9 != null ? snap.h1Sma9 : snap.h1EmaFast;
+        let label = snap.jbravoSignal;
+        if (!label) {
+            if (side === "LONG") label = snap.jbravoStrong ? "Strong Buy" : "Buy";
+            else if (side === "SHORT") label = snap.jbravoStrong ? "Strong Sell" : "Sell";
+            else label = "Wait";
+        }
         const base = {
             regime: trend,
             price: snap.price,
             candleTime: snap.candleTime,
-            h4EmaFast: snap.h4EmaFast,
-            h4EmaSlow: snap.h4EmaSlow,
-            h1EmaFast: snap.h1EmaFast,
+            h4EmaFast: snap.h4Sma9 != null ? snap.h4Sma9 : snap.h4EmaFast,
+            h4EmaSlow: snap.h4Ema20 != null ? snap.h4Ema20 : snap.h4EmaSlow,
+            h1EmaFast: sma9,
+            h1Sma9: sma9,
+            h1Ema20: snap.h1Ema20,
+            h1Sma200: snap.h1Sma200,
+            h4Sma9: snap.h4Sma9,
+            h4Ema20: snap.h4Ema20,
+            h4Sma200: snap.h4Sma200,
             h1Rsi: snap.h1Rsi,
             h1Atr: snap.h1Atr,
             h4Adx: snap.h4Adx,
+            jbravo: label,
             invalid: null,
             reward2r: null,
         };
-        if (
-            snap.supportLong
-            && snap.supportLow != null
-            && snap.m15Atr != null
-            && snap.m15Close != null
-            && snap.m15Time != null
-            && snap.h4Adx != null
-            && snap.h4Adx <= ADX_MIN
-        ) {
-            const stop = snap.supportLow - SUPPORT_PAD_ATR * snap.m15Atr;
-            const risk = snap.m15Close - stop;
-            if (risk > 0) {
-                return Object.assign({}, base, {
-                    call: "LONG",
-                    price: snap.m15Close,
-                    candleTime: snap.m15Time,
-                    invalid: stop,
-                    reward2r: snap.m15Close + 2 * risk,
-                    why: "This is a 15-minute support bounce, not a 4-hour trend long. The last two 15m swing lows are rising and this bar closed up off the higher one. Stop is just beyond that low. Size it so that distance is 1% of the account.",
-                });
-            }
+        const why = jbravoWhy(snap, side);
+        if (side === "LONG" || side === "SHORT") {
+            return Object.assign({}, base, levels(side, snap.price, snap.h1Atr), { call: side, why: why });
         }
-        if (snap.h4Adx == null || snap.h4Adx <= ADX_MIN) {
-            const leanWord = lean === "LONG" ? "up" : lean === "SHORT" ? "down" : "either way";
-            return Object.assign({}, base, {
-                call: "STAND ASIDE",
-                why: "The bigger picture is too flat to trade. It still leans " + leanWord + ", so stand aside.",
-            });
-        }
-        if (trend === "RANGE") {
-            return Object.assign({}, base, {
-                call: "STAND ASIDE",
-                why: "The bigger picture has no clear up or down. Stand aside.",
-            });
-        }
-        const bar = { open: snap.h1Open, high: snap.h1High, low: snap.h1Low, close: snap.h1Close };
-        const armed = snap.pullbackArmed !== false;
-        if (trend === "LONG") {
-            const band = inBand(snap.h1Rsi, RSI_LONG);
-            const hit = tagged("LONG", bar, snap.h1EmaFast);
-            if (band && hit && armed) {
-                return Object.assign({}, base, levels("LONG", snap.price, snap.h1Atr), {
-                    call: "LONG",
-                    why: "The bigger trend is up. Price dipped to the hourly average, then this hour closed back above it. Put the stop a short distance under the price, and risk only 1% of the account.",
-                });
-            }
-            let why;
-            if (!band) why = "The bigger trend is up. Price is too stretched to buy yet. RSI is " + snap.h1Rsi.toFixed(1) + ". Wait for a dip.";
-            else if (!hit) why = "The bigger trend is up. This hour closed at " + money(snap.price) + ". Wait until price dips to the hourly average (" + money(snap.h1EmaFast) + ") and then closes back above it.";
-            else why = "The bigger trend is up. This dip was already used. Wait for a new dip before the next long.";
-            return Object.assign({}, base, { call: "WAIT", why: why });
-        }
-        const band = inBand(snap.h1Rsi, RSI_SHORT);
-        const hit = tagged("SHORT", bar, snap.h1EmaFast);
-        if (band && hit && armed) {
-            return Object.assign({}, base, levels("SHORT", snap.price, snap.h1Atr), {
-                call: "SHORT",
-                why: "The bigger trend is down. Price bounced to the hourly average, then this hour closed back under it. Put the stop a short distance above the price, and risk only 1% of the account.",
-            });
-        }
-        let why;
-        if (!band) why = "The bigger trend is down. Price is too stretched to sell yet. RSI is " + snap.h1Rsi.toFixed(1) + ". Wait for a bounce.";
-        else if (!hit) why = "The bigger trend is down. This hour closed at " + money(snap.price) + ". Wait until price bounces up to the hourly average (" + money(snap.h1EmaFast) + ") and then closes back down.";
-        else why = "The bigger trend is down. This bounce was already used. Wait for a new bounce before the next short.";
         return Object.assign({}, base, { call: "WAIT", why: why });
     }
 
@@ -488,37 +526,34 @@
     }
 
     function evaluate(h1Closed, h4Closed, m15Closed) {
-        if (h1Closed.length < EMA_SLOW + RSI_PERIOD || h4Closed.length < EMA_SLOW + 2) {
+        if (h1Closed.length < EMA_SWING + SLOPE_BARS || h4Closed.length < EMA_SWING + SLOPE_BARS) {
             throw new Error("not enough closed candles");
         }
+        const hour = jbravoWalk(h1Closed).last;
+        const four = jbravoWalk(h4Closed).last;
+        if (hour.sma9 == null || hour.ema20 == null) throw new Error("indicators are not warmed up");
         const h1x = indicators(h1Closed);
-        const h4x = indicators(h4Closed);
-        const i = h1Closed.length - 1;
-        const j = h4Closed.length - 1;
-        const snap = snapshotAt(h1Closed, h4Closed, i, h1x, h4x, j);
-        if (!usable(snap)) throw new Error("indicators are not warmed up");
-        const marks = arrows(h1Closed, h4Closed, 3600, 14400, false);
-        const printed = marks.length && marks[marks.length - 1].time === h1Closed[i].time;
-        const side = direction(snap.h4EmaFast, snap.h4EmaSlow);
-        let raw = false;
-        if (side !== "RANGE" && snap.h4Adx > ADX_MIN) {
-            const band = side === "LONG" ? RSI_LONG : RSI_SHORT;
-            raw = inBand(snap.h1Rsi, band) && tagged(side, h1Closed[i], snap.h1EmaFast);
-        }
-        snap.pullbackArmed = !raw || printed;
-        snap.supportLong = false;
-        if (m15Closed && m15Closed.length) {
-            const bounces = supportMarks(m15Closed);
-            const last = m15Closed[m15Closed.length - 1];
-            if (bounces.length && bounces[bounces.length - 1].time === last.time && snap.h4Adx <= ADX_MIN) {
-                snap.supportLong = true;
-                snap.supportLow = bounces[bounces.length - 1].low;
-                snap.m15Atr = bounces[bounces.length - 1].atr;
-                snap.m15Close = last.close;
-                snap.m15Time = last.time;
-            }
-        }
-        return decide(snap);
+        const last = h1Closed[h1Closed.length - 1];
+        return decide({
+            price: last.close,
+            candleTime: last.time,
+            h1Atr: h1x.atr[h1Closed.length - 1],
+            h1Rsi: h1x.rsi[h1Closed.length - 1],
+            h4Adx: null,
+            jbravoSide: hour.side,
+            jbravoStrong: hour.strong,
+            jbravoSignal: hour.signal,
+            h4JbravoSide: four.side,
+            h1Sma9: hour.sma9,
+            h1Ema20: hour.ema20,
+            h1Sma200: hour.sma200,
+            h4Sma9: four.sma9,
+            h4Ema20: four.ema20,
+            h4Sma200: four.sma200,
+            h1EmaFast: hour.sma9,
+            h4EmaFast: four.sma9,
+            h4EmaSlow: four.ema20,
+        });
     }
 
     function markerShape(side) {
@@ -531,10 +566,12 @@
         };
     }
 
-    function markers(entry, higher, entrySeconds, higherSeconds, same) {
-        return arrows(entry, higher, entrySeconds, higherSeconds, same).map(function (mark) {
+    function markers(entry) {
+        return jbravoWalk(entry || []).signals.map(function (mark) {
             const shape = markerShape(mark.side);
             shape.time = mark.time;
+            shape.text = mark.signal;
+            shape.size = mark.strong ? 3 : 2;
             return shape;
         });
     }
@@ -791,30 +828,26 @@
 
     function bannerItems(call, extras) {
         const live = extras || {};
-        const supportBounce = call.why.indexOf("15-minute support bounce") !== -1;
+        const sma9 = call.h1Sma9 != null ? call.h1Sma9 : call.h1EmaFast;
+        const ema20 = call.h1Ema20;
         const items = [
             { kind: "call", text: call.call, tone: call.call.toLowerCase().replace(/\s+/g, "-") },
             { kind: "why", text: call.why },
             { kind: "fact", label: "Live", text: live.liveText || "…" },
-            { kind: "fact", label: supportBounce ? "15m close" : "Closed hour", text: money(call.price) },
-            { kind: "fact", label: supportBounce ? "Bar" : "Hour", text: when(call.candleTime) },
-            { kind: "fact", label: "4h trend", text: call.regime, tone: call.regime },
-            { kind: "fact", label: "4h EMA21", text: money(call.h4EmaFast) },
-            { kind: "fact", label: "4h EMA55", text: money(call.h4EmaSlow) },
-            { kind: "fact", label: "1h EMA21", text: money(call.h1EmaFast) },
-            { kind: "fact", label: "21-day", text: live.dayFast || "…", line: "day21" },
-            { kind: "fact", label: "200-day", text: live.daySlow || "…", line: "day200" },
-            { kind: "fact", label: "4h ADX", text: call.h4Adx == null ? "…" : call.h4Adx.toFixed(1) },
-            { kind: "fact", label: "1h RSI", text: call.h1Rsi.toFixed(1) },
+            { kind: "fact", label: "Closed hour", text: money(call.price) },
+            { kind: "fact", label: "Hour", text: when(call.candleTime) },
+            { kind: "fact", label: "JBravo", text: call.jbravo || call.call, tone: call.call },
+            { kind: "fact", label: "4h JBravo", text: call.regime, tone: call.regime },
+            { kind: "fact", label: "SMA 9", text: money(sma9), line: "sma9" },
+            { kind: "fact", label: "EMA 20", text: ema20 == null ? "…" : money(ema20), line: "ema20" },
+            { kind: "fact", label: "SMA 200", text: call.h1Sma200 == null ? "…" : money(call.h1Sma200), line: "sma200" },
             { kind: "fact", label: "1h ATR", text: money(call.h1Atr) },
         ];
         if (call.invalid != null) {
             items.push({ kind: "fact", label: "Invalid", text: money(call.invalid) });
             items.push({ kind: "fact", label: "2R sketch", text: money(call.reward2r) });
         }
-        const note = supportBounce
-            ? "The arrow is a 15-minute support bounce. The 4-hour trend is still aside. Nothing on this page sends an order."
-            : "Arrows mark a pullback on these candles. The call stays the 1-hour read. Nothing on this page sends an order.";
+        const note = "Arrows are JBravo on these candles. The call stays the 1-hour JBravo. Nothing on this page sends an order.";
         items.push({
             kind: "why",
             text: live.tape ? "Kraken spot BTC/USD, not the perpetual. " + note : note,
@@ -857,25 +890,23 @@
             wickUpColor: "#00ff88",
             wickDownColor: "#ff3366",
         });
-        const emaLine = chart.addLineSeries({
+        const sma9Line = chart.addLineSeries({
+            color: "#ff3366",
+            lineWidth: 2,
+            priceLineVisible: false,
+            lastValueVisible: false,
+        });
+        const ema20Line = chart.addLineSeries({
             color: "#f5c542",
             lineWidth: 2,
             priceLineVisible: false,
             lastValueVisible: false,
         });
-        const dayFastLine = chart.addLineSeries({
-            color: "#5eb1ff",
-            lineWidth: 2,
-            priceLineVisible: false,
-            lastValueVisible: false,
-            autoscaleInfoProvider: dayLineAutoscale,
-        });
-        const daySlowLine = chart.addLineSeries({
+        const sma200Line = chart.addLineSeries({
             color: "#f4f4f4",
             lineWidth: 2,
             priceLineVisible: false,
             lastValueVisible: false,
-            autoscaleInfoProvider: dayLineAutoscale,
         });
 
         const cache = {};
@@ -972,7 +1003,7 @@
         function paint(call) {
             view.call = call;
             const tape = !!FRAMES[view.frame].stream;
-            const signature = [call.call, call.why, call.price, call.invalid, tape, view.dayFast, view.daySlow].join("|");
+            const signature = [call.call, call.why, call.price, call.invalid, tape, call.jbravo].join("|");
             if (signature === view.painted) {
                 setLivePrice(view.livePrice);
                 return;
@@ -980,8 +1011,6 @@
             view.painted = signature;
             renderTicker(bannerItems(call, {
                 liveText: view.livePrice == null ? "…" : money(view.livePrice),
-                dayFast: view.dayFast == null ? "…" : money(view.dayFast),
-                daySlow: view.daySlow == null ? "…" : money(view.daySlow),
                 tape: tape,
             }));
         }
@@ -1032,20 +1061,11 @@
             }
             const frame = FRAMES[view.frame];
             const book = cache[frame.interval];
-            const higherBook = frame.higher == null ? null : cache[frame.higher];
-            if (frame.stream || !book || !higherBook) {
+            if (frame.stream || !book) {
                 view.marks = [];
                 return;
             }
-            const same = frame.interval === frame.higher;
-            view.marks = markers(book.closed, same ? book.closed : higherBook.closed, frame.seconds, frame.higherSeconds, same);
-            if (frame.interval === 15) {
-                supportMarks(book.closed).forEach(function (mark) {
-                    const shape = markerShape("LONG");
-                    shape.time = mark.time;
-                    view.marks.push(shape);
-                });
-            }
+            view.marks = markers(book.closed);
         }
 
         function drawCandles() {
@@ -1055,29 +1075,19 @@
             view.applying = true;
             try {
             series.setData(bars);
-            const fast = ema((book.closed || []).map(function (c) { return c.close; }), EMA_FAST);
-            emaLine.setData((book.closed || []).map(function (c, i) {
-                return fast[i] == null ? null : { time: c.time, value: fast[i] };
-            }).filter(Boolean));
-            const extendTo = bars[bars.length - 1].time;
-            const fromTime = bars[0].time;
-            const days = (cache[1440] && cache[1440].closed) || [];
-            const span = FRAMES[view.frame].bars;
-            const visible = bars.slice(-span);
-            let low = visible[0].low;
-            let high = visible[0].high;
-            visible.forEach(function (bar) {
-                if (bar.low < low) low = bar.low;
-                if (bar.high > high) high = bar.high;
-            });
-            const pad = (high - low) * 0.08;
-            const nearPrice = function (point) { return point.value >= low - pad && point.value <= high + pad; };
-            const dayFast = dailyLine(days, DAY_FAST, extendTo, fromTime).filter(nearPrice);
-            const daySlow = dailyLine(days, DAY_SLOW, extendTo, fromTime).filter(nearPrice);
-            dayFastLine.setData(dayFast);
-            daySlowLine.setData(daySlow);
-            view.dayFast = dayFast.length ? dayFast[dayFast.length - 1].value : null;
-            view.daySlow = daySlow.length ? daySlow[daySlow.length - 1].value : null;
+            const source = (book.closed || []).concat(book.live ? [book.live] : []);
+            const closes = source.map(function (c) { return c.close; });
+            const sma9 = sma(closes, SMA_FAST);
+            const ema20 = ema(closes, EMA_SWING);
+            const sma200 = sma(closes, SMA_SLOW);
+            function lineData(values) {
+                return source.map(function (c, i) {
+                    return values[i] == null ? null : { time: c.time, value: values[i] };
+                }).filter(Boolean);
+            }
+            sma9Line.setData(lineData(sma9));
+            ema20Line.setData(lineData(ema20));
+            sma200Line.setData(lineData(sma200));
             const onChart = {};
             (book.closed || []).forEach(function (bar) { onChart[bar.time] = true; });
             series.setMarkers((view.marks || []).filter(function (mark) { return onChart[mark.time]; }));
@@ -1339,6 +1349,7 @@
         rsi: rsi,
         atr: atr,
         regime: regime,
+        jbravoWalk: jbravoWalk,
         decide: decide,
         evaluate: evaluate,
         frames: FRAMES,

@@ -10,7 +10,7 @@ function snap(overrides) {
         h4EmaSlow: 100,
         h1Open: 99,
         h1Close: 101,
-        h1EmaFast: 100,
+        h1EmaFast: 99,
         h1Rsi: 50,
         h1RsiPrev: 46,
         h1Atr: 2,
@@ -20,6 +20,16 @@ function snap(overrides) {
         pullbackArmed: true,
         recentLows: [99.5, 99.8, 100.2],
         recentHighs: [101, 101.5, 102],
+        jbravoSide: "LONG",
+        jbravoStrong: false,
+        jbravoSignal: "Buy",
+        h4JbravoSide: "LONG",
+        h1Sma9: 99,
+        h1Ema20: 100,
+        h1Sma200: 90,
+        h4Sma9: 104,
+        h4Ema20: 102,
+        h4Sma200: 80,
     }, overrides);
 }
 
@@ -28,37 +38,28 @@ assert.strictEqual(long.call, "LONG");
 assert.strictEqual(long.invalid, 97);
 assert.strictEqual(long.reward2r, 106);
 
-const range = desk.decide(snap({ h4Adx: 18 }));
-assert.strictEqual(range.call, "STAND ASIDE");
+const range = desk.decide(snap({ jbravoSide: "WAIT", jbravoSignal: null, h4JbravoSide: "WAIT" }));
+assert.strictEqual(range.call, "WAIT");
 assert.strictEqual(range.regime, "RANGE");
 assert.strictEqual(range.invalid, null);
+assert.ok(range.why.includes("has not fired"));
 
-const stretched = desk.decide(snap({
-    h1Open: 110,
-    h1Close: 112,
+const holding = desk.decide(snap({
+    jbravoSignal: null,
+    jbravoSide: "LONG",
     price: 112,
-    h1EmaFast: 100,
-    h1Rsi: 72,
-    h1RsiPrev: 70,
-    recentLows: [109, 110, 111],
+    h1Ema20: 100,
 }));
-assert.strictEqual(stretched.call, "WAIT");
-assert.ok(stretched.why.includes("stretched"));
+assert.strictEqual(holding.call, "LONG");
+assert.ok(holding.why.includes("Still holding"));
 
 const short = desk.decide(snap({
     price: 100,
-    h4Close: 90,
-    h4EmaFast: 95,
-    h4EmaSlow: 100,
-    h1Open: 101,
-    h1Close: 99,
-    h1EmaFast: 100,
-    h1Rsi: 55,
-    h1RsiPrev: 58,
-    h1Low: 98.5,
-    h1High: 101,
-    recentLows: [98, 98.5, 99],
-    recentHighs: [100.2, 100.5, 101],
+    jbravoSide: "SHORT",
+    jbravoSignal: "Sell",
+    h4JbravoSide: "SHORT",
+    h1Sma9: 101,
+    h1Ema20: 102,
 }));
 assert.strictEqual(short.call, "SHORT");
 assert.strictEqual(short.invalid, 103);
@@ -103,8 +104,8 @@ assert.strictEqual(items[0].tone, "long");
 assert.strictEqual(items[1].text, long.why);
 assert.strictEqual(items[2].label, "Live");
 assert.strictEqual(items[2].text, "$100.00");
-assert.ok(items.some(function (item) { return item.label === "4h trend" && item.tone === "LONG"; }));
-assert.ok(items.some(function (item) { return item.label === "21-day" && item.line === "day21"; }));
+assert.ok(items.some(function (item) { return item.label === "4h JBravo" && item.tone === "LONG"; }));
+assert.ok(items.some(function (item) { return item.label === "SMA 9" && item.line === "sma9"; }));
 assert.ok(items.some(function (item) { return item.label === "Invalid"; }));
 
 assert.strictEqual(desk.explainFetchError({ message: "Failed to fetch" }), "Kraken is busy. The chart will try again.");
@@ -119,9 +120,9 @@ assert.strictEqual(desk.frames["1m"].bars, 120);
 assert.strictEqual(desk.frames["15m"].interval, 15);
 assert.strictEqual(desk.frames["1h"].bars, 96);
 assert.strictEqual(desk.frames["1D"].bars, 120);
-const repeat = desk.decide(snap({ pullbackArmed: false }));
-assert.strictEqual(repeat.call, "WAIT");
-assert.ok(repeat.why.includes("already used"));
+const repeat = desk.decide(snap({ jbravoSignal: null, jbravoSide: "LONG" }));
+assert.strictEqual(repeat.call, "LONG");
+assert.ok(repeat.why.includes("Still holding"));
 assert.strictEqual(desk.nextDelay(0), 60000);
 assert.strictEqual(desk.nextDelay(1), 10000);
 assert.strictEqual(desk.nextDelay(3), 40000);
@@ -177,27 +178,18 @@ assert.strictEqual(bounce[0].low, 92);
 assert.strictEqual(desk.supportMarks(supportBounce(false)).length, 0);
 assert.strictEqual(desk.supportMarks(supportBounce(true, 89)).length, 0);
 
-const support = desk.decide(snap({
-    h4Adx: 18,
-    h4Close: 90,
-    h4EmaFast: 95,
-    h4EmaSlow: 100,
-    supportLong: true,
-    supportLow: 90,
-    m15Atr: 4,
-    m15Close: 92,
-    m15Time: 1700000900,
-}));
-assert.strictEqual(support.call, "LONG");
-assert.strictEqual(support.regime, "RANGE");
-assert.strictEqual(support.invalid, 89);
-assert.strictEqual(support.reward2r, 98);
-assert.strictEqual(support.price, 92);
-assert.ok(support.why.includes("15-minute support bounce"));
-assert.ok(support.why.includes("not a 4-hour trend long"));
-assert.ok(support.why.includes("1% of the account"));
-const supportItems = desk.bannerItems(support, { liveText: "$92.00" });
-assert.ok(supportItems.some(function (item) { return item.label === "15m close" && item.text === "$92.00"; }));
+function flatBars(n, price) {
+    const bars = [];
+    for (let i = 0; i < n; i++) bars.push({ time: i, open: price, high: price, low: price, close: price });
+    return bars;
+}
+const buyBars = flatBars(30, 100).concat([{ time: 30, open: 100, high: 112, low: 100, close: 111 }]);
+const bought = desk.jbravoWalk(buyBars);
+assert.strictEqual(bought.last.side, "LONG");
+assert.strictEqual(bought.signals[bought.signals.length - 1].signal, "Buy");
+const sold = desk.jbravoWalk(buyBars.concat([{ time: 31, open: 111, high: 111, low: 80, close: 81 }]));
+assert.strictEqual(sold.last.side, "SHORT");
+assert.strictEqual(sold.signals[sold.signals.length - 1].signal, "Sell");
 
 assert.strictEqual(desk.frames["1s"].seconds, 1);
 assert.strictEqual(desk.frames["1s"].stream, true);
@@ -283,7 +275,7 @@ const taped = desk.bannerItems(long, { liveText: "$100.00", tape: true });
 assert.strictEqual(taped[0].text, "LONG");
 assert.ok(taped[taped.length - 1].text.includes("Kraken spot"));
 assert.ok(taped[taped.length - 1].text.includes("not the perpetual"));
-assert.ok(taped[taped.length - 1].text.includes("1-hour read"));
+assert.ok(taped[taped.length - 1].text.includes("1-hour JBravo"));
 const plain = desk.bannerItems(long, { liveText: "$100.00" });
 assert.ok(!plain[plain.length - 1].text.includes("Kraken spot"));
 

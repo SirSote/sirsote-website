@@ -1144,7 +1144,8 @@ function pruneTrades(tape, cutoff) {
                 ctx.fill();
             }
             if (state.call) {
-                markLevel(ctx, state.call.h1EmaFast, "#f5c542", "1h EMA21");
+                markLevel(ctx, state.call.h1Sma9 != null ? state.call.h1Sma9 : state.call.h1EmaFast, "#ff3366", "SMA 9");
+                markLevel(ctx, state.call.h1Ema20, "#f5c542", "EMA 20");
                 markLevel(ctx, state.call.invalid, "#ff3366", "invalid");
                 markLevel(ctx, state.call.reward2r, "#00ff88", "2R");
             }
