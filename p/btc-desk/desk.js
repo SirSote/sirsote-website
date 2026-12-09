@@ -1095,7 +1095,7 @@
             ema20Line.setData(lineData(ema20));
             sma200Line.setData(lineData(sma200));
             const onChart = {};
-            (book.closed || []).forEach(function (bar) { onChart[bar.time] = true; });
+            source.forEach(function (bar) { onChart[bar.time] = true; });
             series.setMarkers((view.marks || []).filter(function (mark) { return onChart[mark.time]; }));
             if (view.follow) {
                 const span = FRAMES[view.frame].bars;
