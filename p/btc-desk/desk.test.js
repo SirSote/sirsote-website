@@ -194,11 +194,7 @@ const sold = desk.jbravoWalk(buyBars.concat([{ time: 31, open: 120, high: 120, l
 assert.strictEqual(sold.last.side, "SHORT");
 assert.strictEqual(sold.signals[sold.signals.length - 1].signal, "Sell");
 
-assert.strictEqual(desk.frames["1s"].seconds, 1);
-assert.strictEqual(desk.frames["1s"].stream, true);
-assert.strictEqual(desk.frames["1s"].higher, null);
-assert.strictEqual(desk.frames["1s"].interval, "1s");
-assert.strictEqual(desk.frames["1s"].bars, 180);
+assert.strictEqual(desk.frames["1s"], undefined);
 assert.strictEqual(desk.frames["1m"].interval, 1);
 
 const tape = desk.foldTrades([

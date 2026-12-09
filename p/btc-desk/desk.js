@@ -1,6 +1,5 @@
 /* Same JBravo Swing rules as ~/Documents/.sote/btc-signal/signal.py.
-   A call is a readout. This page never sends an order.
-   The 1-second frame is a Kraken spot trade tape. It does not feed the call. */
+   A call is a readout. This page never sends an order. */
 (function (factory) {
     const api = factory();
     if (typeof module !== "undefined" && module.exports) module.exports = api;
@@ -25,7 +24,6 @@
     const SUPPORT_NEAR = 0.0015;
     const SUPPORT_PAD_ATR = 0.25;
     const FRAMES = {
-        "1s": { interval: "1s", seconds: 1, higher: null, higherSeconds: 60, bars: 180, stream: true },
         "1m": { interval: 1, seconds: 60, higher: 15, higherSeconds: 900, bars: 120 },
         "15m": { interval: 15, seconds: 900, higher: 240, higherSeconds: 14400, bars: 96 },
         "1h": { interval: 60, seconds: 3600, higher: 240, higherSeconds: 14400, bars: 96 },
