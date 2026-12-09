@@ -392,13 +392,13 @@
             const leanWord = lean === "LONG" ? "up" : lean === "SHORT" ? "down" : "either way";
             return Object.assign({}, base, {
                 call: "STAND ASIDE",
-                why: "The 4h is too flat to trade. ADX is under 25 while the averages lean " + leanWord + ", so stand aside.",
+                why: "The bigger picture is too flat to trade. It still leans " + leanWord + ", so stand aside.",
             });
         }
         if (trend === "RANGE") {
             return Object.assign({}, base, {
                 call: "STAND ASIDE",
-                why: "The 4h averages are tied. There is no direction, so stand aside.",
+                why: "The bigger picture has no clear up or down. Stand aside.",
             });
         }
         const bar = { open: snap.h1Open, high: snap.h1High, low: snap.h1Low, close: snap.h1Close };
@@ -409,13 +409,13 @@
             if (band && hit && armed) {
                 return Object.assign({}, base, levels("LONG", snap.price, snap.h1Atr), {
                     call: "LONG",
-                    why: "The 4h trend is up and ADX is " + snap.h4Adx.toFixed(1) + ". Price tagged the 1h EMA21 and closed back above it, with RSI in the 35–55 pullback. Stop is 1.5×ATR. Size it so that distance is 1% of the account.",
+                    why: "The bigger trend is up. Price dipped to the hourly average, then this hour closed back above it. Put the stop a short distance under the price, and risk only 1% of the account.",
                 });
             }
             let why;
-            if (!band) why = "The 4h trend is up. RSI is " + snap.h1Rsi.toFixed(1) + ", outside the 35–55 pullback.";
-            else if (!hit) why = "The 4h trend is up, but the hour has not tagged EMA21 and closed back above it.";
-            else why = "This pullback already printed. Wait for RSI to leave 35–55 before the next long.";
+            if (!band) why = "The bigger trend is up. Price is too stretched to buy yet. RSI is " + snap.h1Rsi.toFixed(1) + ". Wait for a dip.";
+            else if (!hit) why = "The bigger trend is up. This hour closed at " + money(snap.price) + ". Wait until price dips to the hourly average (" + money(snap.h1EmaFast) + ") and then closes back above it.";
+            else why = "The bigger trend is up. This dip was already used. Wait for a new dip before the next long.";
             return Object.assign({}, base, { call: "WAIT", why: why });
         }
         const band = inBand(snap.h1Rsi, RSI_SHORT);
@@ -423,13 +423,13 @@
         if (band && hit && armed) {
             return Object.assign({}, base, levels("SHORT", snap.price, snap.h1Atr), {
                 call: "SHORT",
-                why: "The 4h trend is down and ADX is " + snap.h4Adx.toFixed(1) + ". Price tagged the 1h EMA21 and closed back under it, with RSI in the 45–65 bounce. Stop is 1.5×ATR. Size it so that distance is 1% of the account.",
+                why: "The bigger trend is down. Price bounced to the hourly average, then this hour closed back under it. Put the stop a short distance above the price, and risk only 1% of the account.",
             });
         }
         let why;
-        if (!band) why = "The 4h trend is down. RSI is " + snap.h1Rsi.toFixed(1) + ", outside the 45–65 bounce.";
-        else if (!hit) why = "The 4h trend is down, but the hour has not tagged EMA21 and closed back under it.";
-        else why = "This bounce already printed. Wait for RSI to leave 45–65 before the next short.";
+        if (!band) why = "The bigger trend is down. Price is too stretched to sell yet. RSI is " + snap.h1Rsi.toFixed(1) + ". Wait for a bounce.";
+        else if (!hit) why = "The bigger trend is down. This hour closed at " + money(snap.price) + ". Wait until price bounces up to the hourly average (" + money(snap.h1EmaFast) + ") and then closes back down.";
+        else why = "The bigger trend is down. This bounce was already used. Wait for a new bounce before the next short.";
         return Object.assign({}, base, { call: "WAIT", why: why });
     }
 

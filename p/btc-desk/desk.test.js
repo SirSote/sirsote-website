@@ -43,7 +43,7 @@ const stretched = desk.decide(snap({
     recentLows: [109, 110, 111],
 }));
 assert.strictEqual(stretched.call, "WAIT");
-assert.ok(stretched.why.includes("35–55"));
+assert.ok(stretched.why.includes("stretched"));
 
 const short = desk.decide(snap({
     price: 100,
@@ -121,7 +121,7 @@ assert.strictEqual(desk.frames["1h"].bars, 96);
 assert.strictEqual(desk.frames["1D"].bars, 120);
 const repeat = desk.decide(snap({ pullbackArmed: false }));
 assert.strictEqual(repeat.call, "WAIT");
-assert.ok(repeat.why.includes("already printed"));
+assert.ok(repeat.why.includes("already used"));
 assert.strictEqual(desk.nextDelay(0), 60000);
 assert.strictEqual(desk.nextDelay(1), 10000);
 assert.strictEqual(desk.nextDelay(3), 40000);
