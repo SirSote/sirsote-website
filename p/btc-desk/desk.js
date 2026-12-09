@@ -912,7 +912,7 @@
         const cache = {};
         const requested = new URLSearchParams(window.location.search).get("frame");
         const view = {
-            frame: FRAMES[requested] ? requested : "1h",
+            frame: FRAMES[requested] ? requested : "1m",
             call: null,
             follow: true,
             applying: false,
